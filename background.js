@@ -1,6 +1,6 @@
 // PromptPocket — background service worker.
-// Context menus, keyboard commands, omnibox ("pp"), API access for the
-// in-page palette, and clipboard writes through an offscreen document.
+// Context menus, keyboard commands, API access for the in-page palette,
+// opening mode (popup or side panel) and "Sign in with PromptPocket".
 
 importScripts('locales.js', 'lib/text.js', 'lib/api.js');
 
@@ -39,19 +39,44 @@ async function updateMenus() {
 
 chrome.runtime.onInstalled.addListener(() => {
     createMenus();
-    chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: false }).catch(() => {});
+    applyOpenMode();
 });
+
+chrome.runtime.onStartup.addListener(() => applyOpenMode());
 
 chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes.apiKey) updateMenus();
+    if (area === 'sync' && changes.settings) applyOpenMode();
 });
+
+// ---------- Opening mode: popup or side panel ----------
+
+let openMode = 'popup';
+
+/** Toolbar icon opens the popup or the side panel, as chosen in the settings. */
+async function applyOpenMode() {
+    openMode = (await getSettings()).openMode === 'panel' ? 'panel' : 'popup';
+    const panel = openMode === 'panel';
+    await chrome.action.setPopup({ popup: panel ? '' : 'popup.html' }).catch(() => {});
+    await chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: panel }).catch(() => {});
+}
+
+applyOpenMode();
+
+/** Opens the extension UI the preferred way (call it before any await to keep the user gesture). */
+function openUi(tab) {
+    if (openMode === 'panel' && chrome.sidePanel?.open && tab?.windowId) {
+        return chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
+    }
+    return chrome.action.openPopup().catch(() => {});
+}
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     if (info.menuItemId === MENU.insert) {
         await openPalette(tab, { frameId: info.frameId });
     } else if (info.menuItemId === MENU.save) {
+        openUi(tab);
         await chrome.storage.local.set({ pendingSelection: info.selectionText, sourceUrl: tab?.url, sourceTitle: tab?.title });
-        chrome.action.openPopup().catch(() => {});
     } else if (info.menuItemId === MENU.quickSave) {
         await quickSave(info.selectionText, tab);
     }
@@ -65,8 +90,8 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
 
     if (command === 'open-palette') {
         if (!(await openPalette(tab))) {
-            // Restricted page (chrome://, Web Store…): fall back to the popup.
-            chrome.action.openPopup().catch(() => {});
+            // Restricted page (chrome://, Web Store…): fall back to the popup or side panel.
+            openUi(tab);
         }
     } else if (command === 'quick-save') {
         try {
@@ -143,7 +168,7 @@ async function palettePrompts(query) {
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // Only our own pages and content scripts can reach the API through here.
-    if (sender.id !== chrome.runtime.id || message?.target === 'offscreen') return false;
+    if (sender.id !== chrome.runtime.id) return false;
 
     const reply = (promise) =>
         promise.then((data) => sendResponse({ ok: true, data })).catch((error) => sendResponse({ ok: false, error: error.message, status: error.status }));
@@ -158,6 +183,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         case 'PP_SNIPPETS':
             reply(PPApi.snippets());
             return true;
+        case 'PP_CONNECT_ACCOUNT':
+            reply(connectAccount(String(message.lang || 'en'), message.from === 'panel'));
+            return true;
         case 'PP_COPY_PROMPT':
             reply(PPApi.copyPrompt(Number(message.id), message.variables && typeof message.variables === 'object' ? message.variables : {}));
             return true;
@@ -170,8 +198,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 async function quickSave(content, tab) {
     if (!(await PPApi.getApiKey())) {
+        openUi(tab);
         notify(chrome.i18n.getMessage('notificationConnect'));
-        chrome.action.openPopup().catch(() => {});
         return;
     }
 
@@ -205,87 +233,50 @@ function notify(message) {
     });
 }
 
-// ---------- Omnibox: "pp <query>" ----------
+// ---------- Sign in with a PromptPocket account ----------
+// The site shows a consent page and redirects to our chromiumapp.org URL
+// with the account API token in the fragment. The flow runs here because the
+// popup closes as soon as the sign-in window takes focus.
 
-const xml = (text) =>
-    String(text ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&apos;');
+let connecting = null;
 
-const omnibox = { timer: null, results: new Map() };
+function randomState() {
+    const bytes = crypto.getRandomValues(new Uint8Array(24));
+    return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
 
-chrome.omnibox.onInputStarted.addListener(async () => {
-    const connected = !!(await PPApi.getApiKey());
-    chrome.omnibox.setDefaultSuggestion({
-        description: xml(connected ? chrome.i18n.getMessage('omniboxDefault') : chrome.i18n.getMessage('notificationConnect')),
-    });
-});
-
-chrome.omnibox.onInputChanged.addListener((text, suggest) => {
-    clearTimeout(omnibox.timer);
-    omnibox.timer = setTimeout(async () => {
-        if (!(await PPApi.getApiKey())) return suggest([]);
-        try {
-            const prompts = await palettePrompts(text.trim().slice(0, 100));
-            omnibox.results.clear();
-            suggest(
-                prompts.slice(0, 8).map((prompt) => {
-                    omnibox.results.set(prompt.id, prompt);
-                    const summary = (prompt.description || prompt.content || '').replace(/\s+/g, ' ').slice(0, 80);
-                    return {
-                        content: `#${prompt.id} ${prompt.title}`.slice(0, 120),
-                        description: `<match>${xml(prompt.title)}</match>${summary ? ` <dim>— ${xml(summary)}</dim>` : ''}`,
-                    };
-                }),
-            );
-        } catch (e) {
-            suggest([]);
-        }
-    }, 200);
-});
-
-chrome.omnibox.onInputEntered.addListener(async (text) => {
-    if (!(await PPApi.getApiKey())) {
-        chrome.action.openPopup().catch(() => {});
-        return;
+function connectAccount(lang, fromPanel) {
+    if (!connecting) {
+        connecting = runConnectFlow(PPLocales.SUPPORTED.includes(lang) ? lang : 'en', fromPanel).finally(() => (connecting = null));
     }
+    return connecting;
+}
 
-    let prompt = null;
-    const match = text.match(/^#(\d+)\b/);
-    if (match) prompt = omnibox.results.get(Number(match[1])) || null;
-    if (!prompt) prompt = (await PPApi.prompts({ q: text.trim().slice(0, 100) }).catch(() => []))[0] || null;
-    if (!prompt) {
-        notify(await t('noResults'));
-        return;
-    }
+async function runConnectFlow(lang, fromPanel) {
+    const state = randomState();
+    const query = new URLSearchParams({ redirect_uri: chrome.identity.getRedirectURL('connect'), state });
+    // Keep the service worker alive while the sign-in window is open.
+    const keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(() => {}), 20000);
 
-    // Omnibox use grants activeTab: open the palette on the prompt (variables, insert).
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (await openPalette(tab, { prompt })) return;
-
-    // New tab page or restricted page: copy straight to the clipboard.
+    let responseUrl;
     try {
-        const result = await PPApi.copyPrompt(prompt.id, {});
-        await copyToClipboard(result.content);
-        notify(`${await t('copied')} · ${prompt.title}`);
-    } catch (error) {
-        notify(error.message || (await t('failedToCopy')));
+        responseUrl = await chrome.identity.launchWebAuthFlow({ url: `${PPApi.siteUrl(lang, '/extension/connect')}?${query}`, interactive: true });
+    } catch (e) {
+        return { cancelled: true }; // window closed by the user
+    } finally {
+        clearInterval(keepAlive);
     }
-});
 
-// ---------- Clipboard (offscreen document) ----------
+    const params = new URLSearchParams(new URL(responseUrl).hash.slice(1));
+    if (params.get('state') !== state) throw new Error(PPLocales.translate(lang, 'connectFailed'));
+    if (params.get('error')) return { cancelled: true };
 
-async function copyToClipboard(text) {
-    const exists = await chrome.offscreen.hasDocument();
-    if (!exists) {
-        await chrome.offscreen.createDocument({
-            url: 'offscreen.html',
-            reasons: ['CLIPBOARD'],
-            justification: 'Copy the prompt chosen in the address bar to the clipboard.',
-        });
-    }
-    await chrome.runtime.sendMessage({ target: 'offscreen', type: 'PP_OFFSCREEN_COPY', text });
+    const token = params.get('token') || '';
+    if (!/^ppk_[A-Za-z0-9-]{20,200}$/.test(token)) throw new Error(PPLocales.translate(lang, 'connectFailed'));
+    await PPApi.user(token);
+    await chrome.storage.local.set({ apiKey: token });
+
+    // The popup closed when the sign-in window opened: bring it back.
+    if (!fromPanel) chrome.action.openPopup().catch(() => notify(PPLocales.translate(lang, 'connectedSuccess')));
+    return { connected: true };
 }

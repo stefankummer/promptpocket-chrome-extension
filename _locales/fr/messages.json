@@ -23,10 +23,6 @@
         "message": "Insérer un prompt ou un snippet (palette)",
         "description": "Keyboard command that opens the in-page palette"
     },
-    "omniboxDefault": {
-        "message": "Rechercher dans vos prompts PromptPocket",
-        "description": "Default omnibox suggestion"
-    },
     "notificationSaved": {
         "message": "Prompt enregistré !",
         "description": "Notification when prompt is saved"

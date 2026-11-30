@@ -25,9 +25,6 @@
     "side_panel": {
         "default_path": "popup.html?mode=panel"
     },
-    "omnibox": {
-        "keyword": "pp"
-    },
     "permissions": [
         "storage",
         "activeTab",
@@ -35,7 +32,7 @@
         "notifications",
         "scripting",
         "sidePanel",
-        "offscreen"
+        "identity"
     ],
     "host_permissions": ["https://promptpocket.app/*"],
     "optional_host_permissions": ["https://*/*", "http://*/*"],

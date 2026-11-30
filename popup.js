@@ -7,6 +7,7 @@ const DEFAULT_SETTINGS = {
     autoGetSelection: true,
     language: null,
     theme: 'system',
+    openMode: 'popup',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -77,7 +78,7 @@ class PopupApp {
         this.user = null;
         this.shortcuts = { palette: '', quickSave: '' };
 
-        this.currentTab = 'home';
+        this.currentTab = 'add';
         this.items = new Map();
         this.snippets = null;
         this.tags = null;
@@ -104,6 +105,7 @@ class PopupApp {
         this.skillTags = new ChipsInput(document.querySelector('[data-chips="skillTags"]'), (k) => this.t(k));
 
         this.bindEvents();
+        chrome.windows.getCurrent().then((win) => (this.windowId = win.id)).catch(() => {});
 
         this.apiKey = await PPApi.getApiKey();
         if (this.apiKey) {
@@ -112,14 +114,19 @@ class PopupApp {
             this.showView('loginView');
         }
 
-        // Keep the side panel in sync when the key changes in the popup.
         chrome.storage.onChanged.addListener((changes, area) => {
-            if (area !== 'local' || !changes.apiKey) return;
-            const next = changes.apiKey.newValue || null;
-            if (next === this.apiKey) return;
-            this.apiKey = next;
-            this.resetCaches();
-            next ? this.enterMain() : this.showView('loginView');
+            if (area !== 'local') return;
+            // Keep the side panel in sync when the key changes elsewhere (popup, sign-in flow).
+            if (changes.apiKey) {
+                const next = changes.apiKey.newValue || null;
+                if (next === this.apiKey) return;
+                this.apiKey = next;
+                this.resetCaches();
+                next ? this.enterMain() : this.showView('loginView');
+            } else if (changes.pendingSelection?.newValue && this.user) {
+                // "Save to PromptPocket" while the side panel is already open.
+                this.consumePendingSelection();
+            }
         });
     }
 
@@ -169,23 +176,15 @@ class PopupApp {
         const paletteKey = this.shortcuts.palette || this.t('notSet');
         const quickKey = this.shortcuts.quickSave || this.t('notSet');
         $('paletteTip').innerHTML = this.htmlWithKbd('paletteTipText', 'shortcut', paletteKey);
-        $('omniboxTip').innerHTML = this.htmlWithKbd('omniboxTip', 'keyword', 'pp');
         $('quickSaveTip').innerHTML = this.htmlWithKbd('quickSaveTip', 'shortcut', quickKey);
         $('shortcutPalette').textContent = paletteKey;
         $('shortcutQuickSave').textContent = quickKey;
-
-        this.updateGreeting();
     }
 
     /** Translated text where one placeholder becomes a <kbd>. */
     htmlWithKbd(key, param, value) {
         const marker = '\u0000';
         return escapeHtml(this.t(key, { [param]: marker })).replace(marker, `<kbd>${escapeHtml(value)}</kbd>`);
-    }
-
-    updateGreeting() {
-        const name = this.user?.pseudo || this.user?.name || '';
-        $('greeting').textContent = name ? this.t('greeting', { name }) : '';
     }
 
     resetCaches() {
@@ -221,33 +220,46 @@ class PopupApp {
         }
         this.hideLoading();
 
-        this.updateGreeting();
         this.showView('mainView');
         this.ensureSnippets(); // needed to detect variables hidden in snippets
 
+        // The extension opens on "Add"; a selection saved from the context menu prefills it.
+        if (!(await this.consumePendingSelection())) this.openAdd(this.addType);
+    }
+
+    async consumePendingSelection() {
         const pending = await chrome.storage.local.get(['pendingSelection', 'sourceUrl']);
-        if (pending.pendingSelection) {
-            await chrome.storage.local.remove(['pendingSelection', 'sourceUrl', 'sourceTitle']);
-            this.openAdd('prompt', { content: pending.pendingSelection, sourceUrl: pending.sourceUrl });
-        } else {
-            this.showTab('home');
-        }
+        if (!pending.pendingSelection) return false;
+        await chrome.storage.local.remove(['pendingSelection', 'sourceUrl', 'sourceTitle']);
+        this.showView('mainView');
+        this.openAdd('prompt', { content: pending.pendingSelection, sourceUrl: pending.sourceUrl });
+        return true;
     }
 
     showTab(tab) {
-        this.currentTab = tab;
-        document.querySelectorAll('.tab').forEach((el) => el.classList.toggle('active', el.dataset.tab === tab));
+        if (tab === 'add') {
+            this.openAdd(this.addType);
+            return;
+        }
+        this.setActiveTab(tab);
         this.showPane(`${tab}Pane`);
 
-        if (tab === 'home') this.loadHome();
-        if (tab === 'prompts' && !this.loaded.prompts) this.searchPrompts('');
+        if (tab === 'prompts') {
+            const query = $('promptsSearch').value.trim();
+            if (!this.loaded.prompts) this.searchPrompts(query);
+            else if (this.recentStale && !query) this.loadPromptsHome();
+        }
         if (tab === 'snippets') this.renderSnippets();
         if (tab === 'skills' && !this.loaded.skills) this.searchSkills('');
     }
 
+    setActiveTab(tab) {
+        this.currentTab = tab;
+        document.querySelectorAll('.tab').forEach((el) => el.classList.toggle('active', el.dataset.tab === tab));
+    }
+
     showPane(id) {
         document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('active', p.id === id));
-        $('fab').classList.toggle('hidden', id === 'addPane' || id === 'detailPane');
         $(id).scrollTop = 0;
     }
 
@@ -320,16 +332,18 @@ class PopupApp {
         container.innerHTML = items.map((item) => this.itemHtml(kind, item)).join('');
     }
 
-    async loadHome() {
+    /** Favorites and recently used prompts, shown above the library when there is no search. */
+    async loadPromptsHome() {
         const favorites = $('favoritesList');
         const recent = $('recentList');
-        if (!this.loaded.home) {
+        if (!this.loaded.promptsHome) {
             this.skeleton(favorites, 2);
             this.skeleton(recent, 2);
         }
 
         const [favs, recents] = await Promise.allSettled([PPApi.prompts({ filter: 'favorites' }), PPApi.prompts({ filter: 'recent' })]);
-        this.loaded.home = true;
+        this.loaded.promptsHome = true;
+        this.recentStale = false;
 
         if (favs.status === 'fulfilled') this.renderList(favorites, 'prompt', favs.value.slice(0, 5), this.t('noFavorites'));
         else this.empty(favorites, this.t('loadFailed'));
@@ -345,6 +359,9 @@ class PopupApp {
 
     async searchPrompts(query) {
         const list = $('promptsList');
+        $('promptsHome').classList.toggle('hidden', !!query);
+        $('promptsTips').classList.toggle('hidden', !!query);
+        if (!query) this.loadPromptsHome();
         if (!this.loaded.prompts) this.skeleton(list);
         try {
             const prompts = await PPApi.prompts({ q: query });
@@ -523,7 +540,7 @@ class PopupApp {
     }
 
     closeDetail() {
-        this.showTab(this.returnTab || 'home');
+        this.showTab(this.returnTab || 'prompts');
     }
 
     /** Final text of a prompt (server-side copy: snippets + tracking) or snippet (local). */
@@ -536,7 +553,7 @@ class PopupApp {
                 if (result.missing_snippets?.length) {
                     setTimeout(() => this.toast(`${this.t('missingSnippets')}: ${result.missing_snippets.join(', ')}`, 'error'), 1600);
                 }
-                this.loaded.home = false;
+                this.recentStale = true; // refresh "Recently used" next time
                 return text;
             }
             const { text, missing } = PPText.resolveSnippetsLocally(item.content, this.snippets);
@@ -627,7 +644,7 @@ class PopupApp {
     // ---------- Add ----------
 
     async openAdd(type = 'prompt', prefill = {}) {
-        if (this.currentTab !== 'add') this.returnTab = this.currentTab;
+        this.setActiveTab('add');
         this.showPane('addPane');
         this.setAddType(type);
 
@@ -821,6 +838,7 @@ class PopupApp {
         $('languageSelect').value = this.lang;
         $('themeSelect').value = this.settings.theme || 'system';
         $('defaultStatus').value = this.settings.defaultStatus;
+        $('openModeSelect').value = this.settings.openMode === 'panel' ? 'panel' : 'popup';
         $('autoGetSelection').checked = !!this.settings.autoGetSelection;
         $('versionLabel').textContent = `v${chrome.runtime.getManifest().version}`;
 
@@ -862,6 +880,7 @@ class PopupApp {
         matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.applyTheme());
 
         // Login
+        $('signInBtn').addEventListener('click', () => this.signIn());
         $('connectBtn').addEventListener('click', () => this.connect());
         $('apiKeyInput').addEventListener('keydown', (e) => e.key === 'Enter' && this.connect());
 
@@ -883,10 +902,6 @@ class PopupApp {
             $(id).addEventListener('click', (e) => this.onListClick(e)),
         );
         $('detailBack').addEventListener('click', () => this.closeDetail());
-        $('fab').addEventListener('click', () => {
-            const type = { snippets: 'snippet', skills: 'skill' }[this.currentTab] || 'prompt';
-            this.openAdd(type);
-        });
 
         // Search
         $('promptsSearch').addEventListener('input', (e) => this.debounce('prompts', () => this.searchPrompts(e.target.value.trim())));
@@ -902,7 +917,6 @@ class PopupApp {
         );
 
         // Add
-        $('addBack').addEventListener('click', () => this.showTab(this.returnTab || 'home'));
         document.querySelectorAll('#addType .segment').forEach((btn) => btn.addEventListener('click', () => this.setAddType(btn.dataset.type)));
         $('useSelectionBtn').addEventListener('click', () => this.useSelection());
         $('promptFolder').addEventListener('change', () => this.onFolderChange());
@@ -923,6 +937,12 @@ class PopupApp {
         $('settingsBack').addEventListener('click', () => this.leaveSettings());
         $('shortcutsBtn').addEventListener('click', () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts' }));
         $('saveSettingsBtn').addEventListener('click', async () => {
+            const openMode = $('openModeSelect').value === 'panel' ? 'panel' : 'popup';
+            const switchToPanel = openMode === 'panel' && this.settings.openMode !== 'panel' && !this.isPanel;
+            // Must run inside the click (user gesture), before any await.
+            if (switchToPanel && this.windowId) chrome.sidePanel.open({ windowId: this.windowId }).catch(() => {});
+
+            this.settings.openMode = openMode;
             this.settings.language = $('languageSelect').value;
             this.settings.theme = $('themeSelect').value;
             this.settings.defaultStatus = $('defaultStatus').value;
@@ -933,6 +953,7 @@ class PopupApp {
             if (this.folders) this.renderFolderOptions($('promptFolder').value);
             this.toast(this.t('settingsSaved'));
             this.leaveSettings();
+            if (switchToPanel) window.close();
         });
         $('logoutBtn').addEventListener('click', async () => {
             await chrome.storage.local.remove(['apiKey']);
@@ -957,6 +978,21 @@ class PopupApp {
             this.showView('loginView');
             this.toast(this.t('dataCleaned'));
         });
+    }
+
+    /** "Sign in with PromptPocket": the background runs the web sign-in flow and stores the key. */
+    async signIn() {
+        const button = $('signInBtn');
+        button.disabled = true;
+        try {
+            const response = await chrome.runtime.sendMessage({ type: 'PP_CONNECT_ACCOUNT', lang: this.lang, from: this.isPanel ? 'panel' : 'popup' });
+            if (!response?.ok) this.toast(response?.error || this.t('connectFailed'), 'error');
+            else if (response.data?.connected) this.toast(this.t('connectedSuccess'));
+        } catch (e) {
+            // The popup is closing: the background brings it back once connected.
+        } finally {
+            button.disabled = false;
+        }
     }
 
     async connect() {

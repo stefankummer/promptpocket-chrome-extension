@@ -9,7 +9,7 @@
     <body>
         <!-- Icon sprite (Lucide, same set as promptpocket.app) -->
         <svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true">
-            <symbol id="i-home" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></symbol>
+            <symbol id="i-login" viewBox="0 0 24 24"><path d="m10 17 5-5-5-5" /><path d="M15 12H3" /><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /></symbol>
             <symbol id="i-prompts" viewBox="0 0 24 24"><rect width="8" height="18" x="3" y="3" rx="1" /><path d="M7 3v18" /><path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z" /></symbol>
             <symbol id="i-snippets" viewBox="0 0 24 24"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1" /><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1" /></symbol>
             <symbol id="i-skills" viewBox="0 0 24 24"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /><path d="M12 22V12" /><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7" /><path d="m7.5 4.27 9 5.15" /></symbol>
@@ -66,27 +66,34 @@
                     </span>
                     <h1 class="login-title" data-i18n="connectTitle">Connect your pocket</h1>
                     <p class="login-text" data-i18n="connectDescription"></p>
-                    <label class="field">
-                        <span class="field-label" data-i18n="apiKey">API key</span>
-                        <input type="password" id="apiKeyInput" autocomplete="off" spellcheck="false" data-i18n-placeholder="apiKeyPlaceholder" />
-                    </label>
-                    <button id="connectBtn" type="button" class="btn btn-filled btn-block" data-i18n="connect">Connect</button>
-                    <a id="apiKeyLink" class="btn btn-tonal btn-block" href="https://promptpocket.app/en/settings/api-key" target="_blank" rel="noopener">
-                        <svg class="icon"><use href="#i-key" /></svg>
-                        <span data-i18n="getApiKey">Get my API key</span>
-                    </a>
+                    <button id="signInBtn" type="button" class="btn btn-filled btn-block">
+                        <svg class="icon"><use href="#i-login" /></svg>
+                        <span data-i18n="signIn">Sign in with PromptPocket</span>
+                    </button>
                     <p class="login-foot">
                         <span data-i18n="noAccount">No account yet?</span>
                         <a id="registerLink" href="https://promptpocket.app/en/register" target="_blank" rel="noopener" data-i18n="createAccount">Create one for free</a>
                     </p>
+                    <details class="disclosure login-key">
+                        <summary data-i18n="useApiKey">Use an API key instead</summary>
+                        <label class="field">
+                            <span class="field-label" data-i18n="apiKey">API key</span>
+                            <input type="password" id="apiKeyInput" autocomplete="off" spellcheck="false" data-i18n-placeholder="apiKeyPlaceholder" />
+                        </label>
+                        <button id="connectBtn" type="button" class="btn btn-tonal btn-block" data-i18n="connect">Connect</button>
+                        <a id="apiKeyLink" class="btn btn-text btn-sm" href="https://promptpocket.app/en/settings/api-key" target="_blank" rel="noopener">
+                            <svg class="icon"><use href="#i-key" /></svg>
+                            <span data-i18n="getApiKey">Get my API key</span>
+                        </a>
+                    </details>
                 </div>
             </main>
 
             <!-- Main -->
             <div id="mainView" class="view hidden">
                 <nav class="tabs" role="tablist">
-                    <button class="tab active" type="button" role="tab" data-tab="home">
-                        <svg class="icon"><use href="#i-home" /></svg><span data-i18n="navHome">Home</span>
+                    <button class="tab active" type="button" role="tab" data-tab="add">
+                        <svg class="icon"><use href="#i-plus" /></svg><span data-i18n="add">Add</span>
                     </button>
                     <button class="tab" type="button" role="tab" data-tab="prompts">
                         <svg class="icon"><use href="#i-prompts" /></svg><span data-i18n="navPrompts">Prompts</span>
@@ -100,35 +107,32 @@
                 </nav>
 
                 <main class="panes">
-                    <!-- Home -->
-                    <section id="homePane" class="pane active">
-                        <p id="greeting" class="greeting"></p>
-
-                        <div class="tip-card">
-                            <span class="tip-icon"><svg class="icon"><use href="#i-zap" /></svg></span>
-                            <div>
-                                <p class="tip-title" data-i18n="paletteTipTitle">Insert prompts anywhere</p>
-                                <p class="tip-text" id="paletteTip"></p>
-                                <p class="tip-text tip-sub" id="omniboxTip"></p>
-                            </div>
-                        </div>
-
-                        <h2 class="section-title"><svg class="icon"><use href="#i-star" /></svg><span data-i18n="favorites">Favorites</span></h2>
-                        <div id="favoritesList" class="list"></div>
-
-                        <h2 class="section-title"><svg class="icon"><use href="#i-history" /></svg><span data-i18n="recent">Recently used</span></h2>
-                        <div id="recentList" class="list"></div>
-
-                        <p class="hint-line" id="quickSaveTip"></p>
-                    </section>
-
-                    <!-- Prompts -->
+                    <!-- Prompts: favorites and recent first, then the whole library -->
                     <section id="promptsPane" class="pane">
                         <label class="search-field">
                             <svg class="icon"><use href="#i-search" /></svg>
                             <input type="search" id="promptsSearch" autocomplete="off" data-i18n-placeholder="searchPrompts" />
                         </label>
+
+                        <div id="promptsHome">
+                            <h2 class="section-title"><svg class="icon"><use href="#i-star" /></svg><span data-i18n="favorites">Favorites</span></h2>
+                            <div id="favoritesList" class="list"></div>
+
+                            <h2 class="section-title"><svg class="icon"><use href="#i-history" /></svg><span data-i18n="recent">Recently used</span></h2>
+                            <div id="recentList" class="list"></div>
+
+                            <h2 class="section-title"><svg class="icon"><use href="#i-prompts" /></svg><span data-i18n="allPrompts">All prompts</span></h2>
+                        </div>
                         <div id="promptsList" class="list"></div>
+
+                        <div id="promptsTips" class="tip-card">
+                            <span class="tip-icon"><svg class="icon"><use href="#i-zap" /></svg></span>
+                            <div>
+                                <p class="tip-title" data-i18n="paletteTipTitle">Insert prompts anywhere</p>
+                                <p class="tip-text" id="paletteTip"></p>
+                                <p class="tip-text tip-sub" id="quickSaveTip"></p>
+                            </div>
+                        </div>
                     </section>
 
                     <!-- Snippets -->
@@ -162,11 +166,8 @@
                     </section>
 
                     <!-- Add -->
-                    <section id="addPane" class="pane">
+                    <section id="addPane" class="pane active">
                         <div class="add-header">
-                            <button id="addBack" type="button" class="icon-btn" data-i18n-title="back" data-i18n-aria="back">
-                                <svg class="icon"><use href="#i-back" /></svg>
-                            </button>
                             <div class="segmented segmented-grow" role="radiogroup" id="addType">
                                 <button type="button" class="segment active" data-type="prompt" data-i18n="typePrompt">Prompt</button>
                                 <button type="button" class="segment" data-type="snippet" data-i18n="typeSnippet">Snippet</button>
@@ -288,9 +289,6 @@
                     </section>
                 </main>
 
-                <button id="fab" class="fab" type="button" data-i18n-title="add" data-i18n-aria="add">
-                    <svg class="icon"><use href="#i-plus" /></svg>
-                </button>
             </div>
 
             <!-- Settings -->
@@ -333,6 +331,14 @@
                                 </select>
                             </label>
                         </div>
+                        <label class="field">
+                            <span class="field-label" data-i18n="openMode">Open PromptPocket in</span>
+                            <select id="openModeSelect">
+                                <option value="popup" data-i18n="openModePopup">A popup</option>
+                                <option value="panel" data-i18n="openModePanel">The side panel</option>
+                            </select>
+                            <span class="field-hint" data-i18n="openModeHint"></span>
+                        </label>
                         <label class="field">
                             <span class="field-label" data-i18n="defaultStatus">New prompts are</span>
                             <select id="defaultStatus">
