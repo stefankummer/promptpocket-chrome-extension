@@ -5,9 +5,8 @@ Your prompts, snippets and skills in one pocket — and one shortcut away from a
 ## Features
 
 - **In-page palette** (`Alt+Shift+P`, or right-click a text field → *Insert a prompt or snippet…*): search your prompts and snippets, fill in `{variables}`, and insert the result straight into ChatGPT, Claude, Gemini, an email or any other field.
-- **Address bar**: type `pp` + space, then a few words, to find a prompt from the omnibox.
-- **Side panel**: keep your library open next to the page (panel icon in the popup header).
-- **Home**: favorites and recently used prompts, copied or inserted in one click.
+- **Popup or side panel**: choose in the settings what the toolbar icon opens; the side panel keeps your library next to the page.
+- **Add first**: the extension opens on the add form (prefilled with the selected text); favorites and recently used prompts top the Prompts tab.
 - **Prompts, snippets and skills**: search, view, copy, insert; skills show their `SKILL.md`, copy it or download the ZIP.
 - **Add from the extension**: prompts (title, content, description, language, folder, tags, private notes, published/public), snippets and skills.
 - **Quick save**: select text, then right-click or press `Alt+Shift+S`.
@@ -29,9 +28,11 @@ Your prompts, snippets and skills in one pocket — and one shortcut away from a
 
 ## Getting started
 
-1. Click the PromptPocket icon.
-2. Paste your API key (promptpocket.app → Settings → API key) and click **Connect**.
+1. Click the PromptPocket icon, then **Sign in with PromptPocket**.
+2. Log in to promptpocket.app if needed (email, GitHub, Google, 2FA) and click **Allow**.
 3. Open any page with a text field and press `Alt+Shift+P`.
+
+Prefer an API key? Open *Use an API key instead* on the sign-in screen (promptpocket.app → Settings → API key).
 
 Shortcuts can be changed in `chrome://extensions/shortcuts` (link in the extension settings).
 
@@ -40,11 +41,11 @@ Shortcuts can be changed in `chrome://extensions/shortcuts` (link in the extensi
 | Permission | Why |
 | --- | --- |
 | `storage` | API key (local only, never synced) and preferences |
-| `activeTab`, `scripting` | Read the selection and show the palette on the current tab, only after you click, use a shortcut, the context menu or the omnibox |
+| `activeTab`, `scripting` | Read the selection and show the palette on the current tab, only after you click, use a shortcut or the context menu |
 | `contextMenus` | *Save to PromptPocket*, *Quick save*, *Insert a prompt or snippet* |
 | `notifications` | Confirmation when saving from the context menu or shortcut |
 | `sidePanel` | Library in Chrome's side panel |
-| `offscreen` | Copy a prompt chosen in the address bar to the clipboard |
+| `identity` | *Sign in with PromptPocket*: opens the promptpocket.app sign-in page and receives your account API key |
 | `https://promptpocket.app/*` | Talk to the PromptPocket API |
 | Optional: all sites | Asked only the first time you use *Insert into page* from the side panel (the side panel does not get `activeTab`) |
 
@@ -52,10 +53,9 @@ Shortcuts can be changed in `chrome://extensions/shortcuts` (link in the extensi
 
 ```
 chrome-extension/
-├── manifest.json        # MV3 manifest (commands, omnibox, side panel)
-├── background.js        # Service worker: menus, shortcuts, omnibox, API for the palette
+├── manifest.json        # MV3 manifest (commands, side panel)
+├── background.js        # Service worker: menus, shortcuts, sign-in, opening mode, API for the palette
 ├── content.js           # In-page palette and toasts (injected on demand)
-├── offscreen.html/.js   # Clipboard writes for the service worker
 ├── popup.html/.css/.js  # Popup and side panel (popup.html?mode=panel)
 ├── locales.js           # UI translations (EN, FR, DE)
 ├── lib/api.js           # PromptPocket API client
@@ -67,6 +67,8 @@ chrome-extension/
 ```
 
 ## API endpoints used
+
+Sign-in: `https://promptpocket.app/{lang}/extension/connect` (web consent page, redirects to `https://<extension-id>.chromiumapp.org/connect#token=…&state=…`).
 
 - `GET /api/v1/user`
 - `GET /api/v1/prompts` (`q`, `filter=favorites|recent`), `POST /api/v1/prompts`, `POST /api/v1/prompts/{id}/copy`

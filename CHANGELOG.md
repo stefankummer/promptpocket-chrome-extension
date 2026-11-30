@@ -2,10 +2,10 @@
 
 ## 1.1.2 (2026-11-30)
 
+- Sign in with your PromptPocket account (email, GitHub, Google, 2FA) instead of pasting an API key; the API key remains available as a fallback
 - New in-page palette (`Alt+Shift+P` or right-click a text field): search prompts and snippets, fill variables, insert into the page
-- Address bar search: type `pp` + space
-- Side panel mode
-- Home tab with favorites and recently used prompts
+- Side panel mode, and a setting to choose what the toolbar icon opens (popup or side panel)
+- Opens on "Add"; favorites and recently used prompts top the Prompts tab
 - Snippets and skills: search, view, copy (SKILL.md), download ZIP, create from the extension
 - Variables are asked when copying snippets, and for variables hidden inside snippets used by a prompt
 - Prompt form aligned with the site: language field added, AI tools removed
