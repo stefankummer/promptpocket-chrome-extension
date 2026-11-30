@@ -1,131 +1,89 @@
 # PromptPocket Chrome Extension
 
-Save prompts from any website directly to your PromptPocket account.
+Your prompts, snippets and skills in one pocket — and one shortcut away from any text field.
 
 ## Features
 
-- **API Key Authentication**: Securely connect to your PromptPocket account using your API key
-- **Save Prompts**: Add prompts with all fields (title, content, description, notes, status, visibility)
-- **AI Tools Selection**: Choose from public and your private AI tools
-- **Tags Selection**: Add public and private tags to your prompts
-- **Quick Save**: Right-click selected text to quickly save as a prompt
-- **Keyboard Shortcut**: Use `Alt+Shift+S` to instantly save selected text
-- **Auto-fill**: Automatically capture selected text when opening the extension
+- **In-page palette** (`Alt+Shift+P`, or right-click a text field → *Insert a prompt or snippet…*): search your prompts and snippets, fill in `{variables}`, and insert the result straight into ChatGPT, Claude, Gemini, an email or any other field.
+- **Address bar**: type `pp` + space, then a few words, to find a prompt from the omnibox.
+- **Side panel**: keep your library open next to the page (panel icon in the popup header).
+- **Home**: favorites and recently used prompts, copied or inserted in one click.
+- **Prompts, snippets and skills**: search, view, copy, insert; skills show their `SKILL.md`, copy it or download the ZIP.
+- **Add from the extension**: prompts (title, content, description, language, folder, tags, private notes, published/public), snippets and skills.
+- **Quick save**: select text, then right-click or press `Alt+Shift+S`.
+- **Variables everywhere**: `{variable}` placeholders in prompts *and* in the snippets they use are asked before copying or inserting; `{snippet:name}` is resolved for you.
+- English, French and German; light, dark or system theme, aligned with promptpocket.app.
 
 ## Installation
 
-### From Source (Developer Mode)
+### From the Chrome Web Store
 
-1. Download or clone this repository to your local machine.
-2. Open Google Chrome and navigate to `chrome://extensions/`.
-3. Enable **"Developer mode"** in the top-right corner.
-4. Click the **"Load unpacked"** button.
-5. Select the folder from your local repository or where you unzipped the package.
-6. The PromptPocket extension icon will appear in your toolbar (you may need to pin it).
+[PromptPocket on the Chrome Web Store](https://chromewebstore.google.com/detail/PromptPocket/glghleflbchdjgmpmkaojbknplmgkoip)
 
-### From Chrome Extension Store
+### From source (developer mode)
 
-TThe extension can be installed via [Chrome Web Store](https://chromewebstore.google.com/detail/PromptPocket/glghleflbchdjgmpmkaojbknplmgkoip).
+1. Clone this repository.
+2. Open `chrome://extensions/` and enable **Developer mode**.
+3. Click **Load unpacked** and select this folder.
+4. Pin the PromptPocket icon to your toolbar.
 
-## Usage
+## Getting started
 
-### Initial Setup
+1. Click the PromptPocket icon.
+2. Paste your API key (promptpocket.app → Settings → API key) and click **Connect**.
+3. Open any page with a text field and press `Alt+Shift+P`.
 
-1. Click the PromptPocket icon in your browser toolbar
-2. Enter your API key (find it at https://promptpocket.app/settings/api-key)
-3. Click "Connect"
+Shortcuts can be changed in `chrome://extensions/shortcuts` (link in the extension settings).
 
-### Saving a Prompt
+## Permissions
 
-#### Method 1: Full Form
+| Permission | Why |
+| --- | --- |
+| `storage` | API key (local only, never synced) and preferences |
+| `activeTab`, `scripting` | Read the selection and show the palette on the current tab, only after you click, use a shortcut, the context menu or the omnibox |
+| `contextMenus` | *Save to PromptPocket*, *Quick save*, *Insert a prompt or snippet* |
+| `notifications` | Confirmation when saving from the context menu or shortcut |
+| `sidePanel` | Library in Chrome's side panel |
+| `offscreen` | Copy a prompt chosen in the address bar to the clipboard |
+| `https://promptpocket.app/*` | Talk to the PromptPocket API |
+| Optional: all sites | Asked only the first time you use *Insert into page* from the side panel (the side panel does not get `activeTab`) |
 
-1. Click the PromptPocket icon
-2. Fill in the prompt details:
-    - **Title** (required): A descriptive title
-    - **Content** (required): The prompt text
-    - **Description**: A brief summary
-    - **AI Tools**: Select relevant AI tools
-    - **Tags**: Categorize your prompt
-    - **Notes**: Private notes only you can see
-    - **Status**: Draft, Published, or Archived
-    - **Make public**: Share with the community
-3. Click "Save Prompt"
-
-#### Method 2: Quick Save (Right-click)
-
-1. Select text on any webpage
-2. Right-click and choose "Quick Save to PromptPocket"
-3. The prompt is saved automatically with the selected text
-
-#### Method 3: Keyboard Shortcut
-
-1. Select text on any webpage
-2. Press `Alt + Shift + S` (default)
-3. The prompt is saved instantly
-
-_Note: You can customize this shortcut in the extension settings._
-
-### Getting Selected Text
-
-When the popup opens, click "Get selected text" to automatically fill the content field with text you've selected on the page.
-
-## Settings
-
-Access settings by clicking the gear icon:
-
-- **API Endpoint**: Customize the API URL (default: https://promptpocket.app/api/v1)
-- **Default Status**: Set the default status for new prompts
-- **Auto-fill**: Automatically capture selected text when opening the popup
-- **Clear All Data**: Reset the extension and log out
-
-## Files Structure
+## Files
 
 ```
 chrome-extension/
-├── LICENCE             # MIT 2.0
-├── README.md           # This file
-├── manifest.json       # Extension configuration
-├── popup.html          # Popup UI
-├── popup.css           # Popup styles
-├── popup.js            # Popup logic
-├── background.js       # Service worker for context menu & shortcuts
-└── icons/
-    ├── icon16.png
-    ├── icon32.png
-    ├── icon48.png
-    └── icon128.png
+├── manifest.json        # MV3 manifest (commands, omnibox, side panel)
+├── background.js        # Service worker: menus, shortcuts, omnibox, API for the palette
+├── content.js           # In-page palette and toasts (injected on demand)
+├── offscreen.html/.js   # Clipboard writes for the service worker
+├── popup.html/.css/.js  # Popup and side panel (popup.html?mode=panel)
+├── locales.js           # UI translations (EN, FR, DE)
+├── lib/api.js           # PromptPocket API client
+├── lib/text.js          # Variables, snippets, insertion helpers
+├── _locales/            # Store name, description, menu titles
+├── fonts/               # Plus Jakarta Sans (SIL OFL 1.1)
+├── icons/
+└── store/               # Chrome Web Store visuals (not part of the package)
 ```
 
-## API Endpoints Used
+## API endpoints used
 
-- `GET /api/v1/user` - Verify API key and get user info
-- `POST /api/v1/prompts` - Create a new prompt
-- `GET /api/v1/tools` - Fetch available AI tools
-- `GET /api/v1/tags` - Fetch available tags
+- `GET /api/v1/user`
+- `GET /api/v1/prompts` (`q`, `filter=favorites|recent`), `POST /api/v1/prompts`, `POST /api/v1/prompts/{id}/copy`
+- `GET /api/v1/snippets`, `POST /api/v1/snippets`
+- `GET /api/v1/skills` (`q`, `scope=public`), `GET /api/v1/skills/{id}`, `GET /api/v1/skills/{id}/download`, `POST /api/v1/skills`
+- `GET /api/v1/tags`, `GET /api/v1/folders`, `POST /api/v1/folders`
 
 ## Privacy
 
-- Your API key is stored securely in Chrome's sync storage
-- The extension only communicates with promptpocket.app
-- No data is collected or sent to third parties
+- The API key stays in Chrome's local storage on this device.
+- The extension only talks to promptpocket.app. Nothing is sent to third parties, no analytics.
+- The palette runs only when you open it, in an isolated shadow DOM.
 
-## Troubleshooting
+## Packaging
 
-### "Invalid API key" error
-
-- Ensure you've copied the full API key including the `ppk_` prefix
-- Generate a new API key in your account settings if needed
-
-### Context menu not showing
-
-- Reload the extension from chrome://extensions/
-- Make sure the extension has the necessary permissions
-
-### Quick save not working
-
-- Ensure you're connected (API key entered)
-- Select some text before using the shortcut
+See [store/README.md](store/README.md).
 
 ## License
 
-MIT License - Part of the PromptPocket application.
+MIT — part of the PromptPocket application.

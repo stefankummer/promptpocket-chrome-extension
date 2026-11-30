@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.2 (2026-11-30)
+
+- New in-page palette (`Alt+Shift+P` or right-click a text field): search prompts and snippets, fill variables, insert into the page
+- Address bar search: type `pp` + space
+- Side panel mode
+- Home tab with favorites and recently used prompts
+- Snippets and skills: search, view, copy (SKILL.md), download ZIP, create from the extension
+- Variables are asked when copying snippets, and for variables hidden inside snippets used by a prompt
+- Prompt form aligned with the site: language field added, AI tools removed
+- New design matching promptpocket.app (Material 3 teal and coral, Plus Jakarta Sans, new P-spark icon)
+- Removed the AES-256 badge and the API endpoint setting
+- Chrome 116 or later required
+
 ## 1.1.1 (2026-03-09)
 
 - Added link to [promptpocket.app](https://promptpocket.app) in the extension header
