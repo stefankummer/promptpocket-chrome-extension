@@ -1,2 +1,4 @@
 .*/
 !/.gitignore
+store/build/
+.DS_Store

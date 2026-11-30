@@ -4,31 +4,43 @@
         "description": "The name of the extension"
     },
     "extensionDescription": {
-        "message": "Sauvegardez vos prompts IA sur PromptPocket. Organisez, taguez et accédez-y partout. Données chiffrées avec AES-256.",
-        "description": "The description of the extension"
+        "message": "Vos prompts, snippets et skills dans une seule poche. Insérez-les dans ChatGPT, Claude ou tout champ en un raccourci.",
+        "description": "The description of the extension (max 132 characters)"
     },
     "contextMenuSave": {
-        "message": "Sauvegarder dans PromptPocket",
+        "message": "Enregistrer dans PromptPocket…",
         "description": "Context menu item to save selection"
     },
     "contextMenuQuickSave": {
-        "message": "Sauvegarde rapide dans PromptPocket",
-        "description": "Context menu item to quick save selection"
+        "message": "Enregistrement rapide dans PromptPocket",
+        "description": "Context menu item / command to quick save selection"
+    },
+    "contextMenuInsert": {
+        "message": "Insérer un prompt ou un snippet…",
+        "description": "Context menu item on editable fields to open the palette"
+    },
+    "commandPalette": {
+        "message": "Insérer un prompt ou un snippet (palette)",
+        "description": "Keyboard command that opens the in-page palette"
+    },
+    "omniboxDefault": {
+        "message": "Rechercher dans vos prompts PromptPocket",
+        "description": "Default omnibox suggestion"
     },
     "notificationSaved": {
-        "message": "Prompt sauvegardé avec succès !",
+        "message": "Prompt enregistré !",
         "description": "Notification when prompt is saved"
     },
     "notificationFailed": {
-        "message": "Échec de la sauvegarde du prompt",
+        "message": "Impossible d’enregistrer le prompt",
         "description": "Notification when save fails"
     },
     "notificationConnect": {
-        "message": "Veuillez d'abord vous connecter à PromptPocket",
+        "message": "Connectez d’abord PromptPocket : cliquez sur l’icône de l’extension",
         "description": "Notification when not connected"
     },
     "notificationSelectText": {
-        "message": "Veuillez d'abord sélectionner du texte",
+        "message": "Sélectionnez d’abord du texte",
         "description": "Notification when no text selected"
     }
 }

@@ -1,1266 +1,983 @@
-// PromptPocket Chrome Extension - Popup Script
+// PromptPocket extension — popup and side panel (same page, ?mode=panel).
 
-class PromptPocketExtension {
+const LANGUAGE_TAGS = ['FR', 'EN', 'DE', 'ES', 'IT', 'PT', 'NL', 'PL', 'RU', 'JA', 'ZH'];
+const PROMPT_LANGUAGES = ['EN', 'FR', 'DE', 'ES', 'IT', 'PT'];
+const DEFAULT_SETTINGS = {
+    defaultStatus: 'published',
+    autoGetSelection: true,
+    language: null,
+    theme: 'system',
+};
+
+const $ = (id) => document.getElementById(id);
+const { escapeHtml } = PPText;
+
+/** Small tag editor: chips + free text input with datalist suggestions. */
+class ChipsInput {
+    constructor(container, t) {
+        this.container = container;
+        this.input = container.querySelector('input');
+        this.t = t;
+        this.values = [];
+
+        this.input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ',') {
+                e.preventDefault();
+                this.add(this.input.value);
+            } else if (e.key === 'Backspace' && !this.input.value && this.values.length) {
+                this.values.pop();
+                this.render();
+            }
+        });
+        this.input.addEventListener('change', () => this.add(this.input.value));
+        this.input.addEventListener('blur', () => this.add(this.input.value));
+        container.addEventListener('click', (e) => {
+            const remove = e.target.closest('[data-remove]');
+            if (remove) {
+                this.values.splice(Number(remove.dataset.remove), 1);
+                this.render();
+            } else {
+                this.input.focus();
+            }
+        });
+    }
+
+    add(raw) {
+        const value = (raw || '').replace(/,/g, '').trim().slice(0, 50);
+        this.input.value = '';
+        if (!value || this.values.some((v) => v.toLowerCase() === value.toLowerCase()) || this.values.length >= 20) return;
+        this.values.push(value);
+        this.render();
+    }
+
+    reset() {
+        this.values = [];
+        this.input.value = '';
+        this.render();
+    }
+
+    render() {
+        this.container.querySelectorAll('.chip').forEach((chip) => chip.remove());
+        const html = this.values
+            .map(
+                (value, index) =>
+                    `<span class="chip">${escapeHtml(value)}<button type="button" data-remove="${index}" title="${escapeHtml(this.t('remove'))}"><svg class="icon"><use href="#i-x"/></svg></button></span>`,
+            )
+            .join('');
+        this.input.insertAdjacentHTML('beforebegin', html);
+    }
+}
+
+class PopupApp {
     constructor() {
+        this.isPanel = new URLSearchParams(location.search).get('mode') === 'panel';
+        this.settings = { ...DEFAULT_SETTINGS };
+        this.lang = 'en';
         this.apiKey = null;
         this.user = null;
-        this.settings = {
-            apiEndpoint: 'https://promptpocket.app/api/v1',
-            defaultStatus: 'published',
-            autoGetSelection: true,
-            language: 'en',
-            theme: 'system',
-        };
-        this.tools = [];
-        this.tags = [];
-        this.folders = [];
-        this.selectedTools = [];
-        this.selectedTags = [];
-        this.selectedFolder = null;
-        this.currentLang = 'en';
+        this.shortcuts = { palette: '', quickSave: '' };
 
-        this.init();
+        this.currentTab = 'home';
+        this.items = new Map();
+        this.snippets = null;
+        this.tags = null;
+        this.folders = null;
+        this.skillsScope = 'mine';
+        this.addType = 'prompt';
+        this.skillNameTouched = false;
+        this.toastTimer = null;
+        this.searchTimers = {};
+        this.loaded = {};
     }
+
+    // ---------- Bootstrap ----------
 
     async init() {
+        if (this.isPanel) document.documentElement.classList.add('panel');
+
         await this.loadSettings();
         this.applyTheme();
+        await this.loadShortcuts();
         this.applyLanguage();
-        await this.loadApiKey();
-        this.setupEventListeners();
-        this.checkAuthStatus();
-        this.updateShortcutInfo();
-    }
 
-    // Localization Methods
-    t(key) {
-        return LOCALES[this.currentLang]?.[key] || LOCALES.en[key] || key;
-    }
+        this.promptTags = new ChipsInput(document.querySelector('[data-chips="promptTags"]'), (k) => this.t(k));
+        this.skillTags = new ChipsInput(document.querySelector('[data-chips="skillTags"]'), (k) => this.t(k));
 
-    applyLanguage() {
-        this.currentLang = this.settings.language || detectLanguage();
+        this.bindEvents();
 
-        // Update all elements with data-i18n attribute
-        document.querySelectorAll('[data-i18n]').forEach((el) => {
-            const key = el.getAttribute('data-i18n');
-            el.textContent = this.t(key);
-        });
-
-        // Update all elements with data-i18n-placeholder attribute
-        document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
-            const key = el.getAttribute('data-i18n-placeholder');
-            el.placeholder = this.t(key);
-        });
-
-        // Update all elements with data-i18n-title attribute
-        document.querySelectorAll('[data-i18n-title]').forEach((el) => {
-            const key = el.getAttribute('data-i18n-title');
-            el.title = this.t(key);
-        });
-
-        // Update select options
-        document.querySelectorAll('option[data-i18n]').forEach((el) => {
-            const key = el.getAttribute('data-i18n');
-            el.textContent = this.t(key);
-        });
-
-        // Update API key link with correct language
-        const apiKeyLink = document.getElementById('apiKeyLink');
-        if (apiKeyLink) {
-            apiKeyLink.href = `https://promptpocket.app/${this.currentLang}/settings/api-key`;
-        }
-
-        // Update privacy policy link with correct language
-        const privacyPolicyLink = document.getElementById('privacyPolicyLink');
-        if (privacyPolicyLink) {
-            privacyPolicyLink.href = `https://promptpocket.app/${this.currentLang}/privacy`;
-        }
-
-        // Update visibility label
-        const promptPublic = document.getElementById('promptPublic');
-        if (promptPublic) {
-            this.updateVisibilityLabel(promptPublic.checked);
-        }
-
-        // Set language selector value
-        const langSelect = document.getElementById('languageSelect');
-        if (langSelect) {
-            langSelect.value = this.currentLang;
-        }
-    }
-
-    // Theme Methods
-    applyTheme() {
-        const theme = this.settings.theme || 'system';
-        let effectiveTheme = theme;
-
-        if (theme === 'system') {
-            effectiveTheme = window.matchMedia('(prefers-color-scheme: dark)')
-                .matches
-                ? 'dark'
-                : 'light';
-        }
-
-        if (effectiveTheme === 'dark') {
-            document.body.setAttribute('data-theme', 'dark');
+        this.apiKey = await PPApi.getApiKey();
+        if (this.apiKey) {
+            await this.enterMain();
         } else {
-            document.body.removeAttribute('data-theme');
+            this.showView('loginView');
         }
 
-        // Set theme selector value
-        const themeSelect = document.getElementById('themeSelect');
-        if (themeSelect) {
-            themeSelect.value = theme;
-        }
+        // Keep the side panel in sync when the key changes in the popup.
+        chrome.storage.onChanged.addListener((changes, area) => {
+            if (area !== 'local' || !changes.apiKey) return;
+            const next = changes.apiKey.newValue || null;
+            if (next === this.apiKey) return;
+            this.apiKey = next;
+            this.resetCaches();
+            next ? this.enterMain() : this.showView('loginView');
+        });
     }
 
-    // Storage Methods
+    t(key, params) {
+        return PPLocales.translate(this.lang, key, params);
+    }
+
     async loadSettings() {
-        const result = await chrome.storage.sync.get(['settings']);
-        if (result.settings) {
-            this.settings = { ...this.settings, ...result.settings };
-        }
+        const { settings } = await chrome.storage.sync.get(['settings']);
+        this.settings = { ...DEFAULT_SETTINGS, ...(settings || {}) };
+        delete this.settings.apiEndpoint; // removed in 1.1.2: the endpoint is fixed
     }
 
     async saveSettings() {
         await chrome.storage.sync.set({ settings: this.settings });
     }
 
-    async loadApiKey() {
-        // API key stored locally only (not synced to other devices for security)
-        const result = await chrome.storage.local.get(['apiKey']);
-        this.apiKey = result.apiKey || null;
-    }
-
-    async saveApiKey(key) {
-        // Store locally only - more secure than sync
-        await chrome.storage.local.set({ apiKey: key });
-        this.apiKey = key;
-    }
-
-    async clearAllData() {
-        await chrome.storage.sync.clear();
-        await chrome.storage.local.clear();
-        this.apiKey = null;
-        this.user = null;
-        this.settings = {
-            apiEndpoint: 'https://promptpocket.app/api/v1',
-            defaultStatus: 'published',
-            autoGetSelection: true,
-            language: 'en',
-            theme: 'system',
-        };
-    }
-
-    // API Methods
-    async apiRequest(endpoint, options = {}) {
-        const url = `${this.settings.apiEndpoint}${endpoint}`;
-        const headers = {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-            ...(this.apiKey && { Authorization: `Bearer ${this.apiKey}` }),
-        };
-
+    async loadShortcuts() {
         try {
-            const response = await fetch(url, {
-                ...options,
-                headers: { ...headers, ...options.headers },
-            });
+            const commands = await chrome.commands.getAll();
+            const find = (name) => commands.find((c) => c.name === name)?.shortcut || '';
+            this.shortcuts = { palette: find('open-palette'), quickSave: find('quick-save') };
+        } catch (e) {
+            // commands API unavailable: keep defaults
+        }
+    }
 
-            const data = await response.json();
+    applyTheme() {
+        const theme = this.settings.theme || 'system';
+        const dark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
+    }
 
-            if (!response.ok) {
-                throw new Error(
-                    data.message || `HTTP error ${response.status}`,
-                );
+    applyLanguage() {
+        this.lang = this.settings.language || PPLocales.detectLanguage();
+        document.documentElement.lang = this.lang;
+
+        document.querySelectorAll('[data-i18n]').forEach((el) => (el.textContent = this.t(el.dataset.i18n)));
+        document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => (el.placeholder = this.t(el.dataset.i18nPlaceholder)));
+        document.querySelectorAll('[data-i18n-title]').forEach((el) => (el.title = this.t(el.dataset.i18nTitle)));
+        document.querySelectorAll('[data-i18n-aria]').forEach((el) => el.setAttribute('aria-label', this.t(el.dataset.i18nAria)));
+
+        $('apiKeyLink').href = PPApi.siteUrl(this.lang, '/settings/api-key');
+        $('registerLink').href = PPApi.siteUrl(this.lang, '/register');
+        $('privacyPolicyLink').href = PPApi.siteUrl(this.lang, '/privacy');
+
+        const paletteKey = this.shortcuts.palette || this.t('notSet');
+        const quickKey = this.shortcuts.quickSave || this.t('notSet');
+        $('paletteTip').innerHTML = this.htmlWithKbd('paletteTipText', 'shortcut', paletteKey);
+        $('omniboxTip').innerHTML = this.htmlWithKbd('omniboxTip', 'keyword', 'pp');
+        $('quickSaveTip').innerHTML = this.htmlWithKbd('quickSaveTip', 'shortcut', quickKey);
+        $('shortcutPalette').textContent = paletteKey;
+        $('shortcutQuickSave').textContent = quickKey;
+
+        this.updateGreeting();
+    }
+
+    /** Translated text where one placeholder becomes a <kbd>. */
+    htmlWithKbd(key, param, value) {
+        const marker = '\u0000';
+        return escapeHtml(this.t(key, { [param]: marker })).replace(marker, `<kbd>${escapeHtml(value)}</kbd>`);
+    }
+
+    updateGreeting() {
+        const name = this.user?.pseudo || this.user?.name || '';
+        $('greeting').textContent = name ? this.t('greeting', { name }) : '';
+    }
+
+    resetCaches() {
+        this.items.clear();
+        this.snippets = null;
+        this.tags = null;
+        this.folders = null;
+        this.loaded = {};
+    }
+
+    // ---------- Views ----------
+
+    showView(id) {
+        document.querySelectorAll('.view').forEach((v) => v.classList.toggle('hidden', v.id !== id));
+    }
+
+    async enterMain() {
+        this.showLoading();
+        try {
+            this.user = await PPApi.user();
+        } catch (error) {
+            this.hideLoading();
+            if (error.status === 401) {
+                await chrome.storage.local.remove(['apiKey']);
+                this.apiKey = null;
+                this.showView('loginView');
+                this.toast(this.t('sessionExpired'), 'error');
+            } else {
+                this.showView('mainView');
+                this.toast(this.t('loadFailed'), 'error');
             }
+            return;
+        }
+        this.hideLoading();
 
-            return data;
-        } catch (error) {
-            console.error('API Error:', error);
-            throw error;
+        this.updateGreeting();
+        this.showView('mainView');
+        this.ensureSnippets(); // needed to detect variables hidden in snippets
+
+        const pending = await chrome.storage.local.get(['pendingSelection', 'sourceUrl']);
+        if (pending.pendingSelection) {
+            await chrome.storage.local.remove(['pendingSelection', 'sourceUrl', 'sourceTitle']);
+            this.openAdd('prompt', { content: pending.pendingSelection, sourceUrl: pending.sourceUrl });
+        } else {
+            this.showTab('home');
         }
     }
 
-    async validateApiKey(key) {
-        const originalKey = this.apiKey;
-        this.apiKey = key;
+    showTab(tab) {
+        this.currentTab = tab;
+        document.querySelectorAll('.tab').forEach((el) => el.classList.toggle('active', el.dataset.tab === tab));
+        this.showPane(`${tab}Pane`);
 
+        if (tab === 'home') this.loadHome();
+        if (tab === 'prompts' && !this.loaded.prompts) this.searchPrompts('');
+        if (tab === 'snippets') this.renderSnippets();
+        if (tab === 'skills' && !this.loaded.skills) this.searchSkills('');
+    }
+
+    showPane(id) {
+        document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('active', p.id === id));
+        $('fab').classList.toggle('hidden', id === 'addPane' || id === 'detailPane');
+        $(id).scrollTop = 0;
+    }
+
+    // ---------- Data ----------
+
+    async ensureSnippets(force = false) {
+        if (this.snippets && !force) return this.snippets;
         try {
-            const response = await this.apiRequest('/user');
-            return response.data;
-        } catch (error) {
-            this.apiKey = originalKey;
-            throw error;
+            this.snippets = await PPApi.snippets();
+        } catch (e) {
+            this.snippets = this.snippets || [];
         }
+        return this.snippets;
     }
 
-    async fetchTools() {
-        try {
-            const response = await this.apiRequest('/tools');
-            this.tools = response.data || [];
-            return this.tools;
-        } catch (error) {
-            console.error('Failed to fetch tools:', error);
-            return [];
-        }
+    remember(kind, item) {
+        this.items.set(`${kind}:${item.id}`, item);
     }
 
-    async fetchTags() {
-        try {
-            const response = await this.apiRequest('/tags');
-            this.tags = response.data || [];
-            return this.tags;
-        } catch (error) {
-            console.error('Failed to fetch tags:', error);
-            return [];
-        }
+    // ---------- Lists ----------
+
+    skeleton(container, count = 3) {
+        container.innerHTML = '<div class="skeleton"></div>'.repeat(count);
     }
 
-    async fetchFolders() {
-        try {
-            const response = await this.apiRequest('/folders');
-            this.folders = response.data || [];
-            return this.folders;
-        } catch (error) {
-            console.error('Failed to fetch folders:', error);
-            return [];
-        }
+    empty(container, message) {
+        container.innerHTML = `<div class="empty">${escapeHtml(message)}</div>`;
     }
 
-    async createPrompt(data) {
-        return await this.apiRequest('/prompts', {
-            method: 'POST',
-            body: JSON.stringify(data),
-        });
+    itemHtml(kind, item) {
+        const icons = { prompt: 'i-prompts', snippet: 'i-snippets', skill: 'i-skills' };
+        let title = item.title;
+        let sub = item.description || '';
+        let mono = false;
+
+        if (kind === 'snippet') {
+            title = item.name;
+            sub = item.description || item.content;
+            mono = !item.description;
+        } else if (kind === 'skill') {
+            sub = item.description || item.name;
+            mono = !item.description;
+        } else if (!sub) {
+            sub = item.content;
+            mono = true;
+        }
+
+        const star = item.is_favorite ? '<svg class="icon star"><use href="#i-star"/></svg>' : '';
+        const quickCopy =
+            kind === 'skill'
+                ? ''
+                : `<span class="icon-btn icon-btn-sm" role="button" tabindex="0" data-action="copy" title="${escapeHtml(this.t('copy'))}"><svg class="icon"><use href="#i-copy"/></svg></span>`;
+
+        return `<button type="button" class="item" data-kind="${kind}" data-id="${escapeHtml(item.id)}">
+            <span class="item-icon ${kind}"><svg class="icon"><use href="#${icons[kind]}"/></svg></span>
+            <span class="item-body">
+                <span class="item-title">${star}<span>${escapeHtml(title)}</span></span>
+                <span class="item-sub${mono ? ' mono' : ''}">${escapeHtml((sub || '').slice(0, 160))}</span>
+            </span>
+            ${quickCopy}
+        </button>`;
+    }
+
+    renderList(container, kind, items, emptyMessage) {
+        if (!items.length) {
+            this.empty(container, emptyMessage);
+            return;
+        }
+        items.forEach((item) => this.remember(kind, item));
+        container.innerHTML = items.map((item) => this.itemHtml(kind, item)).join('');
+    }
+
+    async loadHome() {
+        const favorites = $('favoritesList');
+        const recent = $('recentList');
+        if (!this.loaded.home) {
+            this.skeleton(favorites, 2);
+            this.skeleton(recent, 2);
+        }
+
+        const [favs, recents] = await Promise.allSettled([PPApi.prompts({ filter: 'favorites' }), PPApi.prompts({ filter: 'recent' })]);
+        this.loaded.home = true;
+
+        if (favs.status === 'fulfilled') this.renderList(favorites, 'prompt', favs.value.slice(0, 5), this.t('noFavorites'));
+        else this.empty(favorites, this.t('loadFailed'));
+
+        if (recents.status === 'fulfilled') this.renderList(recent, 'prompt', recents.value.slice(0, 5), this.t('noRecent'));
+        else this.empty(recent, this.t('loadFailed'));
+    }
+
+    debounce(key, fn, delay = 250) {
+        clearTimeout(this.searchTimers[key]);
+        this.searchTimers[key] = setTimeout(fn, delay);
     }
 
     async searchPrompts(query) {
-        const params = query ? `?q=${encodeURIComponent(query)}` : '';
-        const response = await this.apiRequest(`/prompts${params}`);
-        return response.data || [];
-    }
-
-    async copyPrompt(id, variables = {}) {
-        return await this.apiRequest(`/prompts/${id}/copy`, {
-            method: 'POST',
-            body: JSON.stringify({ variables }),
-        });
-    }
-
-    // UI Methods
-    showView(viewId) {
-        document.querySelectorAll('.view').forEach((view) => {
-            view.classList.add('hidden');
-        });
-        document.getElementById(viewId).classList.remove('hidden');
-    }
-
-    showLoading() {
-        document.getElementById('loadingOverlay').classList.remove('hidden');
-    }
-
-    hideLoading() {
-        document.getElementById('loadingOverlay').classList.add('hidden');
-    }
-
-    showToast(message, type = 'info') {
-        const toast = document.getElementById('toast');
-        const toastMessage = document.getElementById('toastMessage');
-
-        toast.className = 'toast';
-        toast.classList.add(type);
-        toastMessage.textContent = message;
-
-        // Show toast
-        setTimeout(() => toast.classList.add('show'), 10);
-
-        // Hide after 3 seconds
-        setTimeout(() => {
-            toast.classList.remove('show');
-            setTimeout(() => toast.classList.add('hidden'), 300);
-        }, 3000);
-    }
-
-    updateUserInfo() {
-        if (this.user) {
-            const avatar = document.getElementById('userAvatar');
-            const name = document.getElementById('userName');
-
-            avatar.textContent = (this.user.name || this.user.pseudo || 'U')
-                .charAt(0)
-                .toUpperCase();
-            name.textContent = this.user.name || this.user.pseudo || 'User';
-        }
-    }
-
-    async updateShortcutInfo() {
+        const list = $('promptsList');
+        if (!this.loaded.prompts) this.skeleton(list);
         try {
-            const commands = await chrome.commands.getAll();
-            const quickSave = commands.find((c) => c.name === 'quick-save');
-            if (quickSave && quickSave.shortcut) {
-                const shortcutEl = document.getElementById('currentShortcut');
-                if (shortcutEl) {
-                    shortcutEl.textContent = quickSave.shortcut;
-                }
-            }
-        } catch (error) {
-            console.error('Failed to get shortcuts:', error);
+            const prompts = await PPApi.prompts({ q: query });
+            this.loaded.prompts = true;
+            this.renderList(list, 'prompt', prompts, query ? this.t('noResults') : this.t('noPromptsYet'));
+        } catch (e) {
+            this.empty(list, this.t('loadFailed'));
         }
     }
 
-    // Multi-select handlers
-    setupMultiSelect(type) {
-        const items = type === 'tools' ? this.tools : this.tags;
-        const selected =
-            type === 'tools' ? this.selectedTools : this.selectedTags;
-        const searchInput = document.getElementById(`${type}Search`);
-        const dropdown = document.getElementById(`${type}Dropdown`);
-        const list = document.getElementById(`${type}List`);
-        const selectedContainer = document.getElementById(
-            `selected${type.charAt(0).toUpperCase() + type.slice(1)}`,
-        );
-
-        const renderSelected = () => {
-            selectedContainer.innerHTML = selected
-                .map(
-                    (item) => `
-        <span class="selected-item ${item.is_public ? 'public' : ''}">
-          ${this.escapeHtml(item.name)}
-          <button type="button" data-name="${this.escapeHtml(item.name)}" title="${this.t('remove')}">
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
-              <path d="M18 6L6 18M6 6l12 12"></path>
-            </svg>
-          </button>
-        </span>
-      `,
-                )
-                .join('');
-
-            // Add remove handlers
-            selectedContainer.querySelectorAll('button').forEach((btn) => {
-                btn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    const name = btn.dataset.name;
-                    const index = selected.findIndex((i) => i.name === name);
-                    if (index > -1) {
-                        selected.splice(index, 1);
-                        renderSelected();
-                        renderDropdown();
-                    }
-                });
-            });
-        };
-
-        const renderDropdown = (filter = '') => {
-            const filterLower = filter.toLowerCase();
-            const filtered = items.filter(
-                (item) =>
-                    item.name.toLowerCase().includes(filterLower) &&
-                    !selected.some((s) => s.name === item.name),
-            );
-
-            let html = '';
-
-            // Show filtered items
-            filtered.slice(0, 10).forEach((item) => {
-                html += `
-          <div class="dropdown-item" data-name="${this.escapeHtml(item.name)}" data-public="${item.is_public}">
-            <span>${this.escapeHtml(item.name)}</span>
-            <span class="badge ${item.is_public ? 'public' : ''}">${item.is_public ? this.t('public') : this.t('private')}</span>
-          </div>
-        `;
-            });
-
-            // Show "create new" option if filter doesn't match any item exactly
-            if (
-                filter &&
-                !items.some((i) => i.name.toLowerCase() === filterLower) &&
-                !selected.some((s) => s.name.toLowerCase() === filterLower)
-            ) {
-                html += `
-          <div class="dropdown-item create-new" data-create="${this.escapeHtml(filter)}">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 5v14M5 12h14"></path>
-            </svg>
-            ${this.t('create')} "${this.escapeHtml(filter)}"
-          </div>
-        `;
-            }
-
-            if (!html) {
-                html = `<div class="dropdown-empty">${this.t('noItemsFound')}</div>`;
-            }
-
-            list.innerHTML = html;
-
-            // Add click handlers
-            list.querySelectorAll(
-                '.dropdown-item:not(.dropdown-empty)',
-            ).forEach((item) => {
-                item.addEventListener('click', () => {
-                    if (item.dataset.create) {
-                        // Create new item
-                        selected.push({
-                            name: item.dataset.create,
-                            is_public: false,
-                            isNew: true,
-                        });
-                    } else {
-                        // Select existing item
-                        const existingItem = items.find(
-                            (i) => i.name === item.dataset.name,
-                        );
-                        if (existingItem) {
-                            selected.push(existingItem);
-                        }
-                    }
-                    searchInput.value = '';
-                    renderSelected();
-                    renderDropdown();
-                    searchInput.focus();
-                });
-            });
-        };
-
-        // Input events
-        searchInput.addEventListener('focus', () => {
-            dropdown.classList.remove('hidden');
-            renderDropdown(searchInput.value);
-        });
-
-        searchInput.addEventListener('input', () => {
-            renderDropdown(searchInput.value);
-        });
-
-        searchInput.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                const value = searchInput.value.trim();
-                if (value) {
-                    const existing = items.find(
-                        (i) => i.name.toLowerCase() === value.toLowerCase(),
-                    );
-                    if (
-                        existing &&
-                        !selected.some((s) => s.name === existing.name)
-                    ) {
-                        selected.push(existing);
-                    } else if (
-                        !selected.some(
-                            (s) => s.name.toLowerCase() === value.toLowerCase(),
-                        )
-                    ) {
-                        selected.push({
-                            name: value,
-                            is_public: false,
-                            isNew: true,
-                        });
-                    }
-                    searchInput.value = '';
-                    renderSelected();
-                    renderDropdown();
-                }
-            } else if (
-                e.key === 'Backspace' &&
-                !searchInput.value &&
-                selected.length > 0
-            ) {
-                selected.pop();
-                renderSelected();
-                renderDropdown();
-            }
-        });
-
-        // Close dropdown when clicking outside
-        document.addEventListener('click', (e) => {
-            if (!document.getElementById(`${type}Select`).contains(e.target)) {
-                dropdown.classList.add('hidden');
-            }
-        });
-
-        // Initial render
-        renderSelected();
-        renderDropdown();
+    async renderSnippets() {
+        const list = $('snippetsList');
+        if (!this.snippets) this.skeleton(list);
+        await this.ensureSnippets();
+        const query = $('snippetsSearch').value.trim().toLowerCase();
+        const filtered = query
+            ? this.snippets.filter((s) => [s.name, s.description, s.content].some((v) => (v || '').toLowerCase().includes(query)))
+            : this.snippets;
+        this.renderList(list, 'snippet', filtered, query ? this.t('noResults') : this.t('noSnippetsYet'));
     }
 
-    escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
-    }
-
-    updateVisibilityLabel(isPublic) {
-        const label = document.getElementById('visibilityLabel');
-        if (label) {
-            label.textContent = isPublic
-                ? this.t('publicVisibility')
-                : this.t('private');
+    async searchSkills(query) {
+        const list = $('skillsList');
+        if (!this.loaded.skills) this.skeleton(list);
+        try {
+            const skills = await PPApi.skills({ q: query, scope: this.skillsScope === 'public' ? 'public' : undefined });
+            this.loaded.skills = true;
+            this.renderList(list, 'skill', skills, query || this.skillsScope === 'public' ? this.t('noResults') : this.t('noSkillsYet'));
+        } catch (e) {
+            this.empty(list, this.t('loadFailed'));
         }
     }
 
-    // Folder select handler
-    setupFolderSelect() {
-        const searchInput = document.getElementById('folderSearch');
-        const dropdown = document.getElementById('folderDropdown');
-        const list = document.getElementById('folderList');
-        const selectedContainer = document.getElementById('selectedFolder');
+    onListClick(event) {
+        const row = event.target.closest('.item');
+        if (!row) return;
+        const item = this.items.get(`${row.dataset.kind}:${row.dataset.id}`);
+        if (!item) return;
 
-        const renderSelected = () => {
-            if (this.selectedFolder) {
-                selectedContainer.innerHTML = `
-                    <span class="selected-item">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-                        </svg>
-                        ${this.escapeHtml(this.selectedFolder.name)}
-                        <button type="button" title="${this.t('remove')}">
-                            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
-                                <path d="M18 6L6 18M6 6l12 12"></path>
-                            </svg>
-                        </button>
-                    </span>
-                `;
-                selectedContainer
-                    .querySelector('button')
-                    .addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        this.selectedFolder = null;
-                        renderSelected();
-                        renderDropdown();
-                    });
-                searchInput.style.display = 'none';
-            } else {
-                selectedContainer.innerHTML = '';
-                searchInput.style.display = '';
-            }
-        };
-
-        const renderDropdown = (filter = '') => {
-            const filterLower = filter.toLowerCase();
-            const filtered = this.folders.filter((folder) =>
-                folder.name.toLowerCase().includes(filterLower),
-            );
-
-            let html = '';
-
-            // Option "No folder"
-            if (
-                !filter ||
-                this.t('noFolder').toLowerCase().includes(filterLower)
-            ) {
-                html += `
-                    <div class="dropdown-item ${!this.selectedFolder ? 'selected' : ''}" data-id="">
-                        <span>${this.t('noFolder')}</span>
-                    </div>
-                `;
-            }
-
-            // Show filtered folders
-            filtered.slice(0, 10).forEach((folder) => {
-                html += `
-                    <div class="dropdown-item" data-id="${folder.id}" data-name="${this.escapeHtml(folder.name)}">
-                        <span>
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align: -2px; margin-right: 6px;">
-                                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-                            </svg>
-                            ${this.escapeHtml(folder.name)}
-                        </span>
-                    </div>
-                `;
-            });
-
-            // Show "create new folder" option
-            if (
-                filter &&
-                !this.folders.some((f) => f.name.toLowerCase() === filterLower)
-            ) {
-                html += `
-                    <div class="dropdown-item create-new" data-create="${this.escapeHtml(filter)}">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M12 5v14M5 12h14"></path>
-                        </svg>
-                        ${this.t('createFolder')} "${this.escapeHtml(filter)}"
-                    </div>
-                `;
-            }
-
-            if (!html) {
-                html = `<div class="dropdown-empty">${this.t('noItemsFound')}</div>`;
-            }
-
-            list.innerHTML = html;
-
-            // Add click handlers
-            list.querySelectorAll(
-                '.dropdown-item:not(.dropdown-empty)',
-            ).forEach((item) => {
-                item.addEventListener('click', async () => {
-                    if (item.dataset.create) {
-                        // Create new folder
-                        try {
-                            this.showLoading();
-                            const response = await this.apiRequest('/folders', {
-                                method: 'POST',
-                                body: JSON.stringify({
-                                    name: item.dataset.create,
-                                }),
-                            });
-                            const newFolder = response.data;
-                            this.folders.push(newFolder);
-                            this.selectedFolder = newFolder;
-                        } catch (error) {
-                            this.showToast(
-                                error.message || this.t('failedToSave'),
-                                'error',
-                            );
-                        } finally {
-                            this.hideLoading();
-                        }
-                    } else if (item.dataset.id === '') {
-                        // No folder selected
-                        this.selectedFolder = null;
-                    } else {
-                        // Select existing folder
-                        const existingFolder = this.folders.find(
-                            (f) => f.id == item.dataset.id,
-                        );
-                        if (existingFolder) {
-                            this.selectedFolder = existingFolder;
-                        }
-                    }
-                    searchInput.value = '';
-                    dropdown.classList.add('hidden');
-                    renderSelected();
-                });
-            });
-        };
-
-        // Input events
-        searchInput.addEventListener('focus', () => {
-            dropdown.classList.remove('hidden');
-            renderDropdown(searchInput.value);
-        });
-
-        searchInput.addEventListener('input', () => {
-            renderDropdown(searchInput.value);
-        });
-
-        searchInput.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') {
-                dropdown.classList.add('hidden');
-            }
-        });
-
-        // Close dropdown when clicking outside
-        document.addEventListener('click', (e) => {
-            if (!document.getElementById('folderSelect').contains(e.target)) {
-                dropdown.classList.add('hidden');
-            }
-        });
-
-        // Initial render
-        renderSelected();
-        renderDropdown();
+        if (event.target.closest('[data-action="copy"]')) {
+            event.stopPropagation();
+            this.quickCopy(row.dataset.kind, item);
+        } else {
+            this.openDetail(row.dataset.kind, item);
+        }
     }
 
-    // Auth & State Management
-    async checkAuthStatus() {
-        if (!this.apiKey) {
-            this.showView('loginView');
+    async quickCopy(kind, item) {
+        await this.ensureSnippets();
+        if (PPText.collectVariables(item.content, this.snippets).length) {
+            this.openDetail(kind, item);
+            return;
+        }
+        const text = await this.resolveText(kind, item, {});
+        if (text !== null) await this.copyText(text);
+    }
+
+    // ---------- Detail ----------
+
+    highlight(content) {
+        return escapeHtml(content)
+            .replace(/\{snippet:([a-zA-Z0-9_-]+)\}/g, '<span class="snippet-token">{snippet:$1}</span>')
+            .replace(/\{(?!snippet:)([^{}\n]{1,60})\}/g, '<span class="var-token">{$1}</span>');
+    }
+
+    async openDetail(kind, item) {
+        this.returnTab = this.currentTab;
+        this.showPane('detailPane');
+        const container = $('detailContent');
+
+        if (kind === 'skill') {
+            this.skeleton(container, 3);
+            try {
+                const skill = await PPApi.skill(item.id);
+                this.renderSkillDetail(skill);
+            } catch (e) {
+                this.empty(container, this.t('loadFailed'));
+            }
             return;
         }
 
-        this.showLoading();
-
-        try {
-            this.user = await this.validateApiKey(this.apiKey);
-            await this.loadDataAndShowMain();
-        } catch (error) {
-            console.error('Auth check failed:', error);
-            this.apiKey = null;
-            await chrome.storage.local.remove(['apiKey']);
-            this.showView('loginView');
-            this.showToast(this.t('sessionExpired'), 'error');
-        } finally {
-            this.hideLoading();
-        }
+        await this.ensureSnippets();
+        this.renderTextDetail(kind, item);
     }
 
-    async loadDataAndShowMain() {
-        this.showLoading();
+    renderTextDetail(kind, item) {
+        const container = $('detailContent');
+        const content = item.content || '';
+        const variables = PPText.collectVariables(content, this.snippets);
+        const snippetNames = PPText.extractSnippetNames(content);
 
-        try {
-            // Fetch tools, tags and folders in parallel
-            await Promise.all([
-                this.fetchTools(),
-                this.fetchTags(),
-                this.fetchFolders(),
-            ]);
+        const title = kind === 'snippet' ? item.name : item.title;
+        const sub = kind === 'snippet' ? `{snippet:${item.name}}` : '';
+        const tags = (item.tags || []).filter((tag) => !LANGUAGE_TAGS.includes(String(tag).toUpperCase()));
+        const author = item.is_owner === false && item.author ? this.t('byAuthor', { name: item.author.pseudo || item.author.name }) : '';
 
-            this.updateUserInfo();
-            this.showView('mainView');
+        let html = `<h2 class="detail-title">${escapeHtml(title)}</h2>`;
+        if (sub) html += `<p class="detail-sub mono">${escapeHtml(sub)}</p>`;
+        if (item.description) html += `<p class="detail-sub">${escapeHtml(item.description)}</p>`;
+        if (author) html += `<p class="detail-sub">${escapeHtml(author)}</p>`;
+        if (tags.length) html += `<div class="chips">${tags.map((tag) => `<span class="chip">#${escapeHtml(tag)}</span>`).join('')}</div>`;
+        html += `<div class="content-preview">${this.highlight(content)}</div>`;
+        if (snippetNames.length) html += `<p class="info-line">${escapeHtml(this.t('usesSnippets'))}: ${snippetNames.map((n) => `<code>${escapeHtml(n)}</code>`).join(', ')}</p>`;
 
-            // Setup multi-selects
-            this.selectedTools = [];
-            this.selectedTags = [];
-            this.selectedFolder = null;
-            this.setupMultiSelect('tools');
-            this.setupMultiSelect('tags');
-            this.setupFolderSelect();
-            this.searchLoaded = false;
-            this.setupSearch();
-
-            // Apply default settings
-            document.getElementById('promptStatus').value =
-                this.settings.defaultStatus;
-
-            // Check for pending selection (from context menu)
-            const pending = await chrome.storage.local.get([
-                'pendingSelection',
-            ]);
-            if (pending.pendingSelection) {
-                document.getElementById('promptContent').value =
-                    pending.pendingSelection;
-                // Clear it
-                await chrome.storage.local.remove(['pendingSelection']);
-            } else if (this.settings.autoGetSelection) {
-                // Auto-get selection from active tab if enabled
-                this.getSelectedText();
-            }
-        } catch (error) {
-            console.error('Failed to load data:', error);
-            this.showToast(this.t('failedToLoad'), 'error');
-        } finally {
-            this.hideLoading();
-        }
-    }
-
-    async getSelectedText() {
-        try {
-            const [tab] = await chrome.tabs.query({
-                active: true,
-                currentWindow: true,
+        if (variables.length) {
+            html += `<div class="variables"><p class="variables-title">${escapeHtml(this.t('fillVariables'))}</p>`;
+            variables.forEach((name, index) => {
+                const label = PPText.humanize(name);
+                html += `<label class="field"><span class="field-label">${escapeHtml(label)}</span><input type="text" data-variable="${escapeHtml(name)}" placeholder="${escapeHtml(label)}…" autocomplete="off" ${index === 0 ? 'autofocus' : ''}/></label>`;
             });
-            if (tab?.id) {
-                const results = await chrome.scripting.executeScript({
-                    target: { tabId: tab.id },
-                    func: () => window.getSelection()?.toString() || '',
-                });
-
-                if (results?.[0]?.result) {
-                    const selectedText = results[0].result.trim();
-                    if (selectedText) {
-                        document.getElementById('promptContent').value =
-                            selectedText;
-                    }
-                }
-            }
-        } catch (error) {
-            console.error('Failed to get selection:', error);
-        }
-    }
-
-    resetForm() {
-        document.getElementById('promptForm').reset();
-        document.getElementById('promptStatus').value =
-            this.settings.defaultStatus;
-        this.selectedTools = [];
-        this.selectedTags = [];
-        this.selectedFolder = null;
-        this.setupMultiSelect('tools');
-        this.setupMultiSelect('tags');
-        this.setupFolderSelect();
-        this.updateVisibilityLabel(false);
-    }
-
-    // Search Methods
-    setupSearch() {
-        const input = document.getElementById('searchPromptsInput');
-        let debounceTimer = null;
-
-        input.addEventListener('input', () => {
-            clearTimeout(debounceTimer);
-            debounceTimer = setTimeout(() => {
-                this.performSearch(input.value.trim());
-            }, 300);
-        });
-
-        // Load recent prompts on tab switch
-        input.addEventListener('focus', () => {
-            if (!input.value.trim() && !this.searchLoaded) {
-                this.performSearch('');
-            }
-        });
-    }
-
-    async performSearch(query) {
-        const resultsContainer = document.getElementById('searchResults');
-
-        try {
-            const prompts = await this.searchPrompts(query);
-            this.searchLoaded = true;
-            this.renderSearchResults(prompts, query);
-        } catch (error) {
-            console.error('Search error:', error);
-            const message = error.message?.includes('405') || error.message?.includes('not supported')
-                ? this.t('searchNotAvailable')
-                : this.t('failedToLoad');
-            resultsContainer.innerHTML = `<div class="search-empty">
-                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                    <circle cx="12" cy="12" r="10"></circle>
-                    <line x1="12" y1="8" x2="12" y2="12"></line>
-                    <line x1="12" y1="16" x2="12.01" y2="16"></line>
-                </svg>
-                ${message}
-            </div>`;
-        }
-    }
-
-    renderSearchResults(prompts, query) {
-        const container = document.getElementById('searchResults');
-
-        if (prompts.length === 0) {
-            container.innerHTML = `
-                <div class="search-empty">
-                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                        <circle cx="11" cy="11" r="8"></circle>
-                        <path d="m21 21-4.35-4.35"></path>
-                    </svg>
-                    ${this.t('noPromptsFound')}
-                </div>
-            `;
-            return;
+            html += '</div>';
         }
 
-        // Store prompts by ID for safe retrieval (avoids HTML encoding issues)
-        this.searchResultsMap = {};
-        prompts.forEach((p) => {
-            this.searchResultsMap[p.id] = p;
-        });
+        html += `<div class="detail-actions">
+            <button type="button" class="btn btn-filled" data-detail="copy"><svg class="icon"><use href="#i-copy"/></svg>${escapeHtml(this.t('copy'))}</button>
+            <button type="button" class="btn btn-tonal" data-detail="insert"><svg class="icon"><use href="#i-insert"/></svg>${escapeHtml(this.t('insert'))}</button>
+        </div>`;
 
-        container.innerHTML = prompts
-            .map(
-                (prompt) => `
-            <div class="search-result-item" data-prompt-id="${prompt.id}">
-                <div class="search-result-title">${this.escapeHtml(prompt.title)}</div>
-                ${prompt.description ? `<div class="search-result-description">${this.escapeHtml(prompt.description)}</div>` : ''}
-                ${
-                    prompt.tags && prompt.tags.length
-                        ? `<div class="search-result-tags">${prompt.tags
-                              .slice(0, 3)
-                              .map((tag) => `<span class="search-result-tag">#${this.escapeHtml(tag)}</span>`)
-                              .join('')}</div>`
-                        : ''
-                }
-            </div>
-        `,
-            )
-            .join('');
+        const link = kind === 'prompt' && item.uuid ? PPApi.siteUrl(this.lang, `/p/${item.uuid}`) : PPApi.siteUrl(this.lang, '/snippets');
+        html += `<a class="detail-link" href="${escapeHtml(link)}" target="_blank" rel="noopener"><svg class="icon"><use href="#i-external"/></svg>${escapeHtml(this.t('openOnSite'))}</a>`;
 
-        container.querySelectorAll('.search-result-item').forEach((item) => {
-            item.addEventListener('click', () => {
-                const prompt = this.searchResultsMap[item.dataset.promptId];
-                if (prompt) {
-                    this.showPromptDetail(prompt);
-                }
-            });
-        });
-    }
+        container.innerHTML = html;
+        container.querySelector('input[data-variable]')?.focus();
 
-    showPromptDetail(prompt) {
-        this.currentDetailPrompt = prompt;
+        const run = async (action) => {
+            // Must start inside the click: the permission prompt needs the user gesture.
+            const access = action === 'insert' ? this.requestPageAccess() : null;
+            const values = {};
+            container.querySelectorAll('input[data-variable]').forEach((input) => (values[input.dataset.variable] = input.value));
+            const text = await this.resolveText(kind, item, values);
+            if (text === null) return;
+            action === 'insert' ? await this.insertText(text, access) : await this.copyText(text);
+        };
 
-        // Hide search tab, show detail view
-        document.getElementById('searchTab').classList.remove('active');
-        document.getElementById('promptDetailView').classList.add('active');
-
-        // Hide tabs bar
-        document.querySelector('.tabs').style.display = 'none';
-
-        const content = prompt.content;
-
-        // Detect variables: {name} but not {snippet:name}
-        const varMatches = [...content.matchAll(/\{(?!snippet:)([^}]+)\}/g)];
-        const uniqueVars = [...new Set(varMatches.map((m) => m[1]))];
-
-        // Detect snippets: {snippet:name}
-        const snippetMatches = [...content.matchAll(/\{snippet:([^}]+)\}/g)];
-        const uniqueSnippets = [...new Set(snippetMatches.map((m) => m[1]))];
-
-        let html = '';
-
-        // Title
-        html += `<div class="prompt-detail-title">${this.escapeHtml(prompt.title)}</div>`;
-
-        // Description
-        if (prompt.description) {
-            html += `<div class="prompt-detail-description">${this.escapeHtml(prompt.description)}</div>`;
-        }
-
-        // Tags
-        if (prompt.tags && prompt.tags.length) {
-            html += `<div class="prompt-detail-meta">${prompt.tags
-                .map((tag) => `<span class="search-result-tag">#${this.escapeHtml(tag)}</span>`)
-                .join('')}</div>`;
-        }
-
-        // Content preview
-        html += `<div class="prompt-detail-content">${this.escapeHtml(content)}</div>`;
-
-        // Snippet info
-        if (uniqueSnippets.length > 0) {
-            html += `<div class="snippet-info">${this.t('snippetsResolved')}: ${uniqueSnippets.map((s) => `{snippet:${this.escapeHtml(s)}}`).join(', ')}</div>`;
-        }
-
-        // Variable form
-        if (uniqueVars.length > 0) {
-            html += `<div class="variable-form">`;
-            html += `<div class="variable-form-title">${this.t('fillVariables')}</div>`;
-            html += `<div class="variable-form-hint">${this.t('fillVariablesDescription')}</div>`;
-            uniqueVars.forEach((v) => {
-                const label = v.replace(/_/g, ' ');
-                html += `
-                    <div class="variable-field">
-                        <label for="var_${this.escapeHtml(v)}">${this.escapeHtml(label)}</label>
-                        <input type="text" id="var_${this.escapeHtml(v)}" data-variable="${this.escapeHtml(v)}" placeholder="${this.escapeHtml(label)}..." autocomplete="off" />
-                    </div>
-                `;
-            });
-            html += `</div>`;
-        }
-
-        // Actions
-        html += `
-            <div class="prompt-detail-actions">
-                <button type="button" id="copyPromptBtn" class="btn btn-primary">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                    </svg>
-                    ${this.t('copyToClipboard')}
-                </button>
-            </div>
-        `;
-
-        document.getElementById('promptDetailContent').innerHTML = html;
-
-        // Wire up copy button
-        document.getElementById('copyPromptBtn').addEventListener('click', () => {
-            this.handleCopyPrompt(prompt);
-        });
-
-        // Enter key on variable fields triggers copy
-        document.querySelectorAll('.variable-field input').forEach((input) => {
+        container.querySelectorAll('[data-detail]').forEach((btn) => btn.addEventListener('click', () => run(btn.dataset.detail)));
+        container.querySelectorAll('input[data-variable]').forEach((input) =>
             input.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter') {
                     e.preventDefault();
-                    this.handleCopyPrompt(prompt);
+                    run(e.metaKey || e.ctrlKey ? 'insert' : 'copy');
                 }
-            });
-        });
+            }),
+        );
     }
 
-    async handleCopyPrompt(prompt) {
-        // Collect variable values
-        const variables = {};
-        document.querySelectorAll('.variable-field input').forEach((input) => {
-            const varName = input.dataset.variable;
-            if (varName) {
-                variables[varName] = input.value;
-            }
-        });
+    renderSkillDetail(skill) {
+        this.remember('skill', skill);
+        const container = $('detailContent');
+        const tags = (skill.tags || []).map((tag) => tag.name || tag);
+        const author = skill.is_owner === false && skill.user ? this.t('byAuthor', { name: skill.user.pseudo || skill.user.name }) : '';
+        const files = skill.files || [];
 
-        this.showLoading();
+        let html = `<h2 class="detail-title">${escapeHtml(skill.title)}</h2>`;
+        html += `<p class="detail-sub mono">${escapeHtml(skill.name)}${skill.version ? ` · v${escapeHtml(skill.version)}` : ''}</p>`;
+        if (skill.description) html += `<p class="detail-sub">${escapeHtml(skill.description)}</p>`;
+        if (author) html += `<p class="detail-sub">${escapeHtml(author)}</p>`;
+        if (tags.length) html += `<div class="chips">${tags.map((tag) => `<span class="chip">#${escapeHtml(tag)}</span>`).join('')}</div>`;
+        html += `<div class="content-preview">${escapeHtml(skill.skill_md || skill.content || '')}</div>`;
+        if (files.length) {
+            html += `<p class="info-line"><svg class="icon" style="width:14px;height:14px;vertical-align:-2px"><use href="#i-file"/></svg> ${escapeHtml(this.t('filesCount', { count: files.length + 1 }))}: SKILL.md, ${files
+                .slice(0, 6)
+                .map((f) => `<code>${escapeHtml(f.path)}</code>`)
+                .join(', ')}${files.length > 6 ? '…' : ''}</p>`;
+        }
+        html += `<div class="detail-actions">
+            <button type="button" class="btn btn-filled" data-detail="copy-md"><svg class="icon"><use href="#i-copy"/></svg>${escapeHtml(this.t('copySkillMd'))}</button>
+            <button type="button" class="btn btn-tonal" data-detail="zip"><svg class="icon"><use href="#i-download"/></svg>${escapeHtml(this.t('downloadZip'))}</button>
+        </div>`;
+        if (skill.uuid) {
+            html += `<a class="detail-link" href="${escapeHtml(PPApi.siteUrl(this.lang, `/s/${skill.uuid}`))}" target="_blank" rel="noopener"><svg class="icon"><use href="#i-external"/></svg>${escapeHtml(this.t('openOnSite'))}</a>`;
+        }
 
+        container.innerHTML = html;
+        container.querySelector('[data-detail="copy-md"]').addEventListener('click', () => this.copyText(skill.skill_md || skill.content || ''));
+        container.querySelector('[data-detail="zip"]').addEventListener('click', () => this.downloadSkill(skill));
+    }
+
+    closeDetail() {
+        this.showTab(this.returnTab || 'home');
+    }
+
+    /** Final text of a prompt (server-side copy: snippets + tracking) or snippet (local). */
+    async resolveText(kind, item, values) {
         try {
-            const response = await this.copyPrompt(prompt.id, variables);
-            const resolvedContent = response.data.content;
-
-            await navigator.clipboard.writeText(resolvedContent);
-            this.showToast(this.t('copiedToClipboard'), 'success');
-
-            // Show missing snippets warning
-            if (response.data.missing_snippets && response.data.missing_snippets.length > 0) {
-                setTimeout(() => {
-                    this.showToast(
-                        `${this.t('missingSnippets')}: ${response.data.missing_snippets.join(', ')}`,
-                        'error',
-                    );
-                }, 1500);
+            if (kind === 'prompt') {
+                const result = await PPApi.copyPrompt(item.id, values);
+                // Variables that only appear inside snippets are filled locally.
+                const text = PPText.fillVariables(result.content, values);
+                if (result.missing_snippets?.length) {
+                    setTimeout(() => this.toast(`${this.t('missingSnippets')}: ${result.missing_snippets.join(', ')}`, 'error'), 1600);
+                }
+                this.loaded.home = false;
+                return text;
             }
+            const { text, missing } = PPText.resolveSnippetsLocally(item.content, this.snippets);
+            if (missing.length) {
+                setTimeout(() => this.toast(`${this.t('missingSnippets')}: ${missing.join(', ')}`, 'error'), 1600);
+            }
+            return PPText.fillVariables(text, values);
         } catch (error) {
-            this.showToast(error.message || this.t('failedToCopy'), 'error');
+            this.toast(error.message || this.t('failedToCopy'), 'error');
+            return null;
+        }
+    }
+
+    async copyText(text) {
+        try {
+            await navigator.clipboard.writeText(text);
+            this.toast(this.t('copied'));
+        } catch (e) {
+            this.toast(this.t('failedToCopy'), 'error');
+        }
+    }
+
+    /**
+     * The popup gets activeTab when it opens; the side panel does not, so it
+     * asks once for the optional host permissions (no prompt once granted).
+     */
+    requestPageAccess() {
+        if (!this.isPanel) return Promise.resolve(true);
+        return chrome.permissions.request({ origins: ['https://*/*', 'http://*/*'] }).catch(() => false);
+    }
+
+    /** Insert into the focused field of the active tab; copies as a fallback. */
+    async insertText(text, access = Promise.resolve(true)) {
+        const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+        const allowed = await access;
+        const inserted = tab?.id && allowed ? await this.tryInsert(tab, text) : false;
+
+        if (inserted) {
+            this.toast(this.t('inserted'));
+            if (!this.isPanel) setTimeout(() => window.close(), 600);
+        } else {
+            await navigator.clipboard.writeText(text).catch(() => {});
+            this.toast(this.t('insertFailed'), 'error');
+        }
+    }
+
+    /** true when the text landed in the page's focused field. */
+    async tryInsert(tab, text) {
+        try {
+            await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['lib/text.js'] });
+            const [result] = await chrome.scripting.executeScript({
+                target: { tabId: tab.id },
+                args: [text],
+                func: (value) => {
+                    const el = PPText.findEditableTarget(document);
+                    return el ? PPText.insertIntoElement(el, value) : false;
+                },
+            });
+            return result?.result === true;
+        } catch (e) {
+            return false; // chrome:// pages, the Web Store, or no access
+        }
+    }
+
+    async downloadSkill(skill) {
+        this.showLoading();
+        try {
+            const response = await PPApi.downloadSkill(skill.id);
+            const blob = await response.blob();
+            const disposition = response.headers.get('Content-Disposition') || '';
+            const match = disposition.match(/filename="?([^";]+)"?/i);
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = match ? match[1] : `${skill.name}.zip`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+            this.toast(this.t('downloaded'));
+        } catch (error) {
+            this.toast(error.message || this.t('loadFailed'), 'error');
         } finally {
             this.hideLoading();
         }
     }
 
-    hidePromptDetail() {
-        document.getElementById('promptDetailView').classList.remove('active');
-        document.getElementById('searchTab').classList.add('active');
-        document.querySelector('.tabs').style.display = '';
+    // ---------- Add ----------
+
+    async openAdd(type = 'prompt', prefill = {}) {
+        if (this.currentTab !== 'add') this.returnTab = this.currentTab;
+        this.showPane('addPane');
+        this.setAddType(type);
+
+        if (type === 'prompt') {
+            if (prefill.content) {
+                $('promptContent').value = prefill.content;
+                if (!$('promptTitle').value) $('promptTitle').value = this.titleFrom(prefill.content);
+                if (prefill.sourceUrl && !$('promptNotes').value) $('promptNotes').value = `Source: ${prefill.sourceUrl}`;
+            } else if (this.settings.autoGetSelection && !$('promptContent').value) {
+                this.useSelection();
+            }
+        }
+
+        this.loadFormData();
     }
 
-    // Event Listeners
-    setupEventListeners() {
-        // Listen for system theme changes
-        window
-            .matchMedia('(prefers-color-scheme: dark)')
-            .addEventListener('change', () => {
-                if (this.settings.theme === 'system') {
-                    this.applyTheme();
-                }
+    titleFrom(content) {
+        const firstLine = content.split('\n').find((line) => line.trim()) || '';
+        const clean = firstLine.trim();
+        return clean.length > 60 ? `${clean.slice(0, 57)}…` : clean;
+    }
+
+    setAddType(type) {
+        this.addType = type;
+        document.querySelectorAll('#addType .segment').forEach((el) => el.classList.toggle('active', el.dataset.type === type));
+        $('promptForm').hidden = type !== 'prompt';
+        $('snippetForm').hidden = type !== 'snippet';
+        $('skillForm').hidden = type !== 'skill';
+    }
+
+    async loadFormData() {
+        const lang = this.lang.toUpperCase();
+        if (!$('promptLanguage').dataset.touched) {
+            $('promptLanguage').value = PROMPT_LANGUAGES.includes(lang) ? lang : 'EN';
+        }
+        $('promptPublished').checked = this.settings.defaultStatus !== 'draft';
+
+        if (!this.tags) {
+            this.tags = await PPApi.tags().catch(() => []);
+            $('tagSuggestions').innerHTML = this.tags
+                .filter((tag) => !LANGUAGE_TAGS.includes(String(tag.name).toUpperCase()))
+                .map((tag) => `<option value="${escapeHtml(tag.name)}"></option>`)
+                .join('');
+        }
+        if (!this.folders) {
+            this.folders = await PPApi.folders().catch(() => []);
+            this.renderFolderOptions();
+        }
+    }
+
+    renderFolderOptions(selectedId = '') {
+        $('promptFolder').innerHTML =
+            `<option value="">${escapeHtml(this.t('noFolder'))}</option>` +
+            (this.folders || []).map((f) => `<option value="${escapeHtml(f.id)}">${escapeHtml(f.name)}</option>`).join('') +
+            `<option value="__new">＋ ${escapeHtml(this.t('createFolder'))}…</option>`;
+        $('promptFolder').value = String(selectedId);
+    }
+
+    async onFolderChange() {
+        if ($('promptFolder').value !== '__new') return;
+        const name = (window.prompt(this.t('createFolder')) || '').trim();
+        if (!name) {
+            $('promptFolder').value = '';
+            return;
+        }
+        try {
+            const folder = await PPApi.createFolder(name);
+            this.folders.push(folder);
+            this.renderFolderOptions(folder.id);
+        } catch (error) {
+            this.renderFolderOptions();
+            this.toast(error.message || this.t('failedToSave'), 'error');
+        }
+    }
+
+    async useSelection() {
+        try {
+            const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+            if (!tab?.id) return;
+            const [result] = await chrome.scripting.executeScript({
+                target: { tabId: tab.id },
+                func: () => window.getSelection()?.toString() || '',
             });
+            const text = (result?.result || '').trim();
+            if (text) {
+                $('promptContent').value = text;
+                if (!$('promptTitle').value) $('promptTitle').value = this.titleFrom(text);
+            }
+        } catch (e) {
+            // No access to this page (chrome://, store, side panel without permission)
+        }
+    }
 
-        // Connect button
-        document
-            .getElementById('connectBtn')
-            .addEventListener('click', async () => {
-                const apiKeyInput = document.getElementById('apiKeyInput');
-                const key = apiKeyInput.value.trim();
-
-                if (!key) {
-                    this.showToast(this.t('enterApiKey'), 'error');
-                    return;
-                }
-
-                this.showLoading();
-
-                try {
-                    this.user = await this.validateApiKey(key);
-                    await this.saveApiKey(key);
-                    await this.loadDataAndShowMain();
-                    this.showToast(this.t('connectedSuccess'), 'success');
-                } catch (error) {
-                    this.showToast(
-                        error.message || this.t('invalidApiKey'),
-                        'error',
-                    );
-                } finally {
-                    this.hideLoading();
-                }
-            });
-
-        // API key input - Enter to submit
-        document
-            .getElementById('apiKeyInput')
-            .addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') {
-                    document.getElementById('connectBtn').click();
-                }
-            });
-
-        // Logout button
-        document
-            .getElementById('logoutBtn')
-            .addEventListener('click', async () => {
-                await chrome.storage.local.remove(['apiKey']);
-                this.apiKey = null;
-                this.user = null;
-                this.showView('loginView');
-                document.getElementById('apiKeyInput').value = '';
-                this.showToast(this.t('loggedOut'), 'success');
-            });
-
-        // Settings button
-        document.getElementById('settingsBtn').addEventListener('click', () => {
-            // Load current settings into form
-            document.getElementById('apiEndpoint').value =
-                this.settings.apiEndpoint;
-            document.getElementById('defaultStatus').value =
-                this.settings.defaultStatus;
-            document.getElementById('autoGetSelection').checked =
-                this.settings.autoGetSelection;
-            document.getElementById('languageSelect').value =
-                this.settings.language || 'en';
-            document.getElementById('themeSelect').value =
-                this.settings.theme || 'system';
-            this.showView('settingsView');
+    markInvalid(ids) {
+        let ok = true;
+        ids.forEach((id) => {
+            const el = $(id);
+            const invalid = !el.value.trim() || (el.pattern && !new RegExp(`^${el.pattern}$`).test(el.value.trim()));
+            el.setAttribute('aria-invalid', invalid ? 'true' : 'false');
+            if (invalid) ok = false;
         });
+        if (!ok) this.toast(this.t('requiredFields'), 'error');
+        return ok;
+    }
 
-        // Back to search button
-        document
-            .getElementById('backToSearchBtn')
-            .addEventListener('click', () => {
-                this.hidePromptDetail();
-            });
+    async submit(type) {
+        const forms = {
+            prompt: {
+                required: ['promptTitle', 'promptContent'],
+                send: () => {
+                    this.promptTags.add(this.promptTags.input.value);
+                    const folderId = $('promptFolder').value;
+                    return PPApi.createPrompt({
+                        title: $('promptTitle').value.trim(),
+                        content: $('promptContent').value.trim(),
+                        description: $('promptDescription').value.trim() || undefined,
+                        notes: $('promptNotes').value.trim() || undefined,
+                        status: $('promptPublished').checked ? 'published' : 'draft',
+                        is_public: $('promptPublic').checked,
+                        tags: [...this.promptTags.values, $('promptLanguage').value],
+                        folder_id: folderId && folderId !== '__new' ? Number(folderId) : undefined,
+                    });
+                },
+                done: () => {
+                    $('promptForm').reset();
+                    this.promptTags.reset();
+                    this.renderFolderOptions();
+                    this.loaded.prompts = false;
+                    this.tags = null;
+                    return { message: 'promptSaved', tab: 'prompts' };
+                },
+            },
+            snippet: {
+                required: ['snippetName', 'snippetContent'],
+                send: () =>
+                    PPApi.createSnippet({
+                        name: $('snippetName').value.trim(),
+                        content: $('snippetContent').value,
+                        description: $('snippetDescription').value.trim() || undefined,
+                    }),
+                done: (snippet) => {
+                    $('snippetForm').reset();
+                    if (this.snippets) this.snippets.push(snippet);
+                    return { message: 'snippetSaved', tab: 'snippets' };
+                },
+            },
+            skill: {
+                required: ['skillTitle', 'skillName', 'skillContent'],
+                send: () => {
+                    this.skillTags.add(this.skillTags.input.value);
+                    return PPApi.createSkill({
+                        title: $('skillTitle').value.trim(),
+                        name: $('skillName').value.trim().toLowerCase(),
+                        description: $('skillDescription').value.trim() || undefined,
+                        content: $('skillContent').value,
+                        tags: this.skillTags.values,
+                        status: $('skillPublished').checked ? 'published' : 'draft',
+                        is_public: $('skillPublic').checked,
+                    });
+                },
+                done: () => {
+                    $('skillForm').reset();
+                    this.skillTags.reset();
+                    this.skillNameTouched = false;
+                    this.skillsScope = 'mine';
+                    this.loaded.skills = false;
+                    return { message: 'skillSaved', tab: 'skills' };
+                },
+            },
+        };
 
-        // Shortcuts button
-        document
-            .getElementById('shortcutsBtn')
-            .addEventListener('click', () => {
-                chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
-            });
+        const form = forms[type];
+        if (!this.markInvalid(form.required)) return;
 
-        // Back button
-        document.getElementById('backBtn').addEventListener('click', () => {
-            if (this.apiKey) {
-                this.showView('mainView');
-            } else {
-                this.showView('loginView');
+        this.showLoading();
+        try {
+            const created = await form.send();
+            const { message, tab } = form.done(created);
+            this.toast(this.t(message));
+            this.showTab(tab);
+        } catch (error) {
+            this.toast(error.message || this.t('failedToSave'), 'error');
+        } finally {
+            this.hideLoading();
+        }
+    }
+
+    // ---------- Settings ----------
+
+    openSettings() {
+        $('languageSelect').value = this.lang;
+        $('themeSelect').value = this.settings.theme || 'system';
+        $('defaultStatus').value = this.settings.defaultStatus;
+        $('autoGetSelection').checked = !!this.settings.autoGetSelection;
+        $('versionLabel').textContent = `v${chrome.runtime.getManifest().version}`;
+
+        const signedIn = !!(this.apiKey && this.user);
+        $('accountCard').classList.toggle('hidden', !signedIn);
+        if (signedIn) {
+            const name = this.user.pseudo || this.user.name || this.user.email;
+            $('userName').textContent = name;
+            $('userAvatar').textContent = (name || 'U').charAt(0).toUpperCase();
+        }
+        this.showView('settingsView');
+    }
+
+    leaveSettings() {
+        this.showView(this.apiKey ? 'mainView' : 'loginView');
+    }
+
+    // ---------- UI helpers ----------
+
+    toast(message, type = 'info') {
+        const el = $('toast');
+        el.textContent = message;
+        el.className = `toast show ${type === 'error' ? 'error' : ''}`;
+        clearTimeout(this.toastTimer);
+        this.toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
+    }
+
+    showLoading() {
+        $('loading').classList.remove('hidden');
+    }
+
+    hideLoading() {
+        $('loading').classList.add('hidden');
+    }
+
+    // ---------- Events ----------
+
+    bindEvents() {
+        matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.applyTheme());
+
+        // Login
+        $('connectBtn').addEventListener('click', () => this.connect());
+        $('apiKeyInput').addEventListener('keydown', (e) => e.key === 'Enter' && this.connect());
+
+        // Header
+        $('settingsBtn').addEventListener('click', () => this.openSettings());
+        $('panelBtn').addEventListener('click', async () => {
+            try {
+                const win = await chrome.windows.getCurrent();
+                await chrome.sidePanel.open({ windowId: win.id });
+                window.close();
+            } catch (e) {
+                this.toast(e.message, 'error');
             }
         });
 
-        // Save settings
-        document
-            .getElementById('saveSettingsBtn')
-            .addEventListener('click', async () => {
-                this.settings.apiEndpoint = document
-                    .getElementById('apiEndpoint')
-                    .value.trim()
-                    .replace(/\/$/, '');
-                this.settings.defaultStatus =
-                    document.getElementById('defaultStatus').value;
-                this.settings.autoGetSelection =
-                    document.getElementById('autoGetSelection').checked;
-                this.settings.language =
-                    document.getElementById('languageSelect').value;
-                this.settings.theme =
-                    document.getElementById('themeSelect').value;
-
-                await this.saveSettings();
-
-                // Apply changes immediately
-                this.applyTheme();
-                this.applyLanguage();
-
-                this.showToast(this.t('settingsSaved'), 'success');
-
-                if (this.apiKey) {
-                    this.showView('mainView');
-                } else {
-                    this.showView('loginView');
-                }
-            });
-
-        // Clear data
-        document
-            .getElementById('clearDataBtn')
-            .addEventListener('click', async () => {
-                if (confirm(this.t('clearDataConfirm'))) {
-                    await this.clearAllData();
-                    this.applyTheme();
-                    this.applyLanguage();
-                    this.showView('loginView');
-                    document.getElementById('apiKeyInput').value = '';
-                    this.showToast(this.t('dataCleaned'), 'success');
-                }
-            });
-
-        // Tab switching
-        document.querySelectorAll('.tab').forEach((tab) => {
-            tab.addEventListener('click', () => {
-                document
-                    .querySelectorAll('.tab')
-                    .forEach((t) => t.classList.remove('active'));
-                document
-                    .querySelectorAll('.tab-content')
-                    .forEach((c) => c.classList.remove('active'));
-
-                // Ensure prompt detail is hidden and tabs bar is visible
-                document.getElementById('promptDetailView').classList.remove('active');
-                document.querySelector('.tabs').style.display = '';
-
-                tab.classList.add('active');
-                document
-                    .getElementById(`${tab.dataset.tab}Tab`)
-                    .classList.add('active');
-
-                // Auto-load recent prompts when switching to search tab
-                if (tab.dataset.tab === 'search' && !this.searchLoaded) {
-                    this.performSearch('');
-                }
-            });
+        // Navigation
+        document.querySelectorAll('.tab').forEach((tab) => tab.addEventListener('click', () => this.showTab(tab.dataset.tab)));
+        ['favoritesList', 'recentList', 'promptsList', 'snippetsList', 'skillsList'].forEach((id) =>
+            $(id).addEventListener('click', (e) => this.onListClick(e)),
+        );
+        $('detailBack').addEventListener('click', () => this.closeDetail());
+        $('fab').addEventListener('click', () => {
+            const type = { snippets: 'snippet', skills: 'skill' }[this.currentTab] || 'prompt';
+            this.openAdd(type);
         });
 
-        // Get selection button
-        document
-            .getElementById('getSelectionBtn')
-            .addEventListener('click', () => {
-                this.getSelectedText();
-            });
+        // Search
+        $('promptsSearch').addEventListener('input', (e) => this.debounce('prompts', () => this.searchPrompts(e.target.value.trim())));
+        $('snippetsSearch').addEventListener('input', () => this.renderSnippets());
+        $('skillsSearch').addEventListener('input', (e) => this.debounce('skills', () => this.searchSkills(e.target.value.trim())));
+        document.querySelectorAll('#skillsScope .segment').forEach((btn) =>
+            btn.addEventListener('click', () => {
+                this.skillsScope = btn.dataset.scope;
+                document.querySelectorAll('#skillsScope .segment').forEach((el) => el.classList.toggle('active', el === btn));
+                this.loaded.skills = false;
+                this.searchSkills($('skillsSearch').value.trim());
+            }),
+        );
 
-        // Visibility toggle - update label text
-        document
-            .getElementById('promptPublic')
-            .addEventListener('change', (e) => {
-                this.updateVisibilityLabel(e.target.checked);
-            });
-
-        // Prompt form submission
-        document
-            .getElementById('promptForm')
-            .addEventListener('submit', async (e) => {
+        // Add
+        $('addBack').addEventListener('click', () => this.showTab(this.returnTab || 'home'));
+        document.querySelectorAll('#addType .segment').forEach((btn) => btn.addEventListener('click', () => this.setAddType(btn.dataset.type)));
+        $('useSelectionBtn').addEventListener('click', () => this.useSelection());
+        $('promptFolder').addEventListener('change', () => this.onFolderChange());
+        $('promptLanguage').addEventListener('change', (e) => (e.target.dataset.touched = '1'));
+        $('skillTitle').addEventListener('input', () => {
+            if (!this.skillNameTouched) $('skillName').value = PPText.slugify($('skillTitle').value);
+        });
+        $('skillName').addEventListener('input', () => (this.skillNameTouched = true));
+        ['promptForm', 'snippetForm', 'skillForm'].forEach((id) =>
+            $(id).addEventListener('submit', (e) => {
                 e.preventDefault();
+                this.submit(id.replace('Form', ''));
+            }),
+        );
+        document.querySelectorAll('.form input, .form textarea').forEach((el) => el.addEventListener('input', () => el.removeAttribute('aria-invalid')));
 
-                const title = document
-                    .getElementById('promptTitle')
-                    .value.trim();
-                const content = document
-                    .getElementById('promptContent')
-                    .value.trim();
-                const description = document
-                    .getElementById('promptDescription')
-                    .value.trim();
-                const notes = document
-                    .getElementById('promptNotes')
-                    .value.trim();
-                const status = document.getElementById('promptStatus').value;
-                const isPublic =
-                    document.getElementById('promptPublic').checked;
+        // Settings
+        $('settingsBack').addEventListener('click', () => this.leaveSettings());
+        $('shortcutsBtn').addEventListener('click', () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts' }));
+        $('saveSettingsBtn').addEventListener('click', async () => {
+            this.settings.language = $('languageSelect').value;
+            this.settings.theme = $('themeSelect').value;
+            this.settings.defaultStatus = $('defaultStatus').value;
+            this.settings.autoGetSelection = $('autoGetSelection').checked;
+            await this.saveSettings();
+            this.applyTheme();
+            this.applyLanguage();
+            if (this.folders) this.renderFolderOptions($('promptFolder').value);
+            this.toast(this.t('settingsSaved'));
+            this.leaveSettings();
+        });
+        $('logoutBtn').addEventListener('click', async () => {
+            await chrome.storage.local.remove(['apiKey']);
+            this.apiKey = null;
+            this.user = null;
+            this.resetCaches();
+            $('apiKeyInput').value = '';
+            this.showView('loginView');
+            this.toast(this.t('loggedOut'));
+        });
+        $('clearDataBtn').addEventListener('click', async () => {
+            if (!confirm(this.t('clearDataConfirm'))) return;
+            await chrome.storage.sync.clear();
+            await chrome.storage.local.clear();
+            this.apiKey = null;
+            this.user = null;
+            this.settings = { ...DEFAULT_SETTINGS };
+            this.resetCaches();
+            this.applyTheme();
+            this.applyLanguage();
+            $('apiKeyInput').value = '';
+            this.showView('loginView');
+            this.toast(this.t('dataCleaned'));
+        });
+    }
 
-                if (!title || !content) {
-                    this.showToast(this.t('titleContentRequired'), 'error');
-                    return;
-                }
-
-                this.showLoading();
-
-                try {
-                    const data = {
-                        title,
-                        content,
-                        status,
-                        is_public: isPublic,
-                    };
-
-                    if (description) data.description = description;
-                    if (notes) data.notes = notes;
-                    if (this.selectedTools.length > 0) {
-                        data.ai_tools = this.selectedTools.map((t) => t.name);
-                    }
-                    if (this.selectedTags.length > 0) {
-                        data.tags = this.selectedTags.map((t) => t.name);
-                    }
-                    if (this.selectedFolder) {
-                        data.folder_id = this.selectedFolder.id;
-                    }
-
-                    const response = await this.createPrompt(data);
-
-                    this.showToast(this.t('promptSaved'), 'success');
-                    this.resetForm();
-
-                    // Refresh tools, tags and folders to include newly created ones
-                    await Promise.all([
-                        this.fetchTools(),
-                        this.fetchTags(),
-                        this.fetchFolders(),
-                    ]);
-                } catch (error) {
-                    this.showToast(
-                        error.message || this.t('failedToSave'),
-                        'error',
-                    );
-                } finally {
-                    this.hideLoading();
-                }
-            });
+    async connect() {
+        const key = $('apiKeyInput').value.trim();
+        if (!key) {
+            this.toast(this.t('enterApiKey'), 'error');
+            return;
+        }
+        this.showLoading();
+        try {
+            await PPApi.user(key);
+            this.apiKey = key;
+            await chrome.storage.local.set({ apiKey: key });
+            this.hideLoading();
+            await this.enterMain();
+            this.toast(this.t('connectedSuccess'));
+        } catch (error) {
+            this.hideLoading();
+            this.toast(error.status === 401 ? this.t('invalidApiKey') : error.message || this.t('invalidApiKey'), 'error');
+        }
     }
 }
 
-// Initialize when DOM is ready
-document.addEventListener('DOMContentLoaded', () => {
-    new PromptPocketExtension();
-});
+document.addEventListener('DOMContentLoaded', () => new PopupApp().init());

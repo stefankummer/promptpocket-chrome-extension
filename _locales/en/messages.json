@@ -4,31 +4,43 @@
         "description": "The name of the extension"
     },
     "extensionDescription": {
-        "message": "Save AI prompts from any site to PromptPocket. Organize, tag, and access prompts anywhere. All data encrypted with AES-256.",
-        "description": "The description of the extension"
+        "message": "Your prompts, snippets and skills in one pocket. Insert them into ChatGPT, Claude or any text field with one shortcut.",
+        "description": "The description of the extension (max 132 characters)"
     },
     "contextMenuSave": {
-        "message": "Save to PromptPocket",
+        "message": "Save to PromptPocket…",
         "description": "Context menu item to save selection"
     },
     "contextMenuQuickSave": {
-        "message": "Quick Save to PromptPocket",
-        "description": "Context menu item to quick save selection"
+        "message": "Quick save to PromptPocket",
+        "description": "Context menu item / command to quick save selection"
+    },
+    "contextMenuInsert": {
+        "message": "Insert a prompt or snippet…",
+        "description": "Context menu item on editable fields to open the palette"
+    },
+    "commandPalette": {
+        "message": "Insert a prompt or snippet (palette)",
+        "description": "Keyboard command that opens the in-page palette"
+    },
+    "omniboxDefault": {
+        "message": "Search your PromptPocket prompts",
+        "description": "Default omnibox suggestion"
     },
     "notificationSaved": {
-        "message": "Prompt saved successfully!",
+        "message": "Prompt saved!",
         "description": "Notification when prompt is saved"
     },
     "notificationFailed": {
-        "message": "Failed to save prompt",
+        "message": "Could not save the prompt",
         "description": "Notification when save fails"
     },
     "notificationConnect": {
-        "message": "Please connect to PromptPocket first",
+        "message": "Connect PromptPocket first: click the extension icon",
         "description": "Notification when not connected"
     },
     "notificationSelectText": {
-        "message": "Please select some text first",
+        "message": "Select some text first",
         "description": "Notification when no text selected"
     }
 }

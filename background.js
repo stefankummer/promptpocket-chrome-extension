@@ -1,267 +1,291 @@
-// PromptPocket Chrome Extension - Background Service Worker
+// PromptPocket — background service worker.
+// Context menus, keyboard commands, omnibox ("pp"), API access for the
+// in-page palette, and clipboard writes through an offscreen document.
 
-// Default settings
-const DEFAULT_SETTINGS = {
-    apiEndpoint: 'https://promptpocket.app/api/v1',
-    defaultStatus: 'published',
-    autoGetSelection: true,
+importScripts('locales.js', 'lib/text.js', 'lib/api.js');
+
+const CONTENT_FILES = ['locales.js', 'lib/text.js', 'content.js'];
+const MENU = {
+    save: 'saveToPromptPocket',
+    quickSave: 'quickSaveToPromptPocket',
+    insert: 'insertFromPromptPocket',
 };
 
-// Create context menu on install
-// Create context menu on install
+async function getSettings() {
+    const { settings } = await chrome.storage.sync.get(['settings']);
+    return { defaultStatus: 'published', ...(settings || {}) };
+}
+
+async function t(key, params) {
+    const settings = await getSettings();
+    return PPLocales.translate(settings.language || PPLocales.detectLanguage(), key, params);
+}
+
+// ---------- Context menus ----------
+
+async function createMenus() {
+    await chrome.contextMenus.removeAll();
+    const enabled = !!(await PPApi.getApiKey());
+
+    chrome.contextMenus.create({ id: MENU.insert, title: chrome.i18n.getMessage('contextMenuInsert'), contexts: ['editable'], enabled });
+    chrome.contextMenus.create({ id: MENU.save, title: chrome.i18n.getMessage('contextMenuSave'), contexts: ['selection'], enabled });
+    chrome.contextMenus.create({ id: MENU.quickSave, title: chrome.i18n.getMessage('contextMenuQuickSave'), contexts: ['selection'], enabled });
+}
+
+async function updateMenus() {
+    const enabled = !!(await PPApi.getApiKey());
+    Object.values(MENU).forEach((id) => chrome.contextMenus.update(id, { enabled }, () => void chrome.runtime.lastError));
+}
+
 chrome.runtime.onInstalled.addListener(() => {
-    // Clear existing menus to avoid duplicates and ensure clean state
-    chrome.contextMenus.removeAll(async () => {
-        // Check initial auth state
-        const { apiKey } = await chrome.storage.local.get(['apiKey']);
-        const enabled = !!apiKey;
-
-        chrome.contextMenus.create({
-            id: 'saveToPromptPocket',
-            title: chrome.i18n.getMessage('contextMenuSave'),
-            contexts: ['selection'],
-            enabled: enabled,
-        });
-
-        chrome.contextMenus.create({
-            id: 'quickSaveToPromptPocket',
-            title: chrome.i18n.getMessage('contextMenuQuickSave'),
-            contexts: ['selection'],
-            enabled: enabled,
-        });
-    });
+    createMenus();
+    chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: false }).catch(() => {});
 });
 
-// Handle context menu clicks
-chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-    if (info.menuItemId === 'saveToPromptPocket') {
-        // Store selected text and open popup
-        await chrome.storage.local.set({
-            pendingSelection: info.selectionText,
-            sourceUrl: tab.url,
-            sourceTitle: tab.title,
-        });
+chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes.apiKey) updateMenus();
+});
 
-        // Open the popup
-        chrome.action.openPopup();
-    } else if (info.menuItemId === 'quickSaveToPromptPocket') {
-        // Quick save directly
-        await quickSavePrompt(info.selectionText, tab);
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+    if (info.menuItemId === MENU.insert) {
+        await openPalette(tab, { frameId: info.frameId });
+    } else if (info.menuItemId === MENU.save) {
+        await chrome.storage.local.set({ pendingSelection: info.selectionText, sourceUrl: tab?.url, sourceTitle: tab?.title });
+        chrome.action.openPopup().catch(() => {});
+    } else if (info.menuItemId === MENU.quickSave) {
+        await quickSave(info.selectionText, tab);
     }
 });
 
-// Quick save function
-async function quickSavePrompt(content, tab) {
-    try {
-        // Get API key from local storage (secure, not synced)
-        const localData = await chrome.storage.local.get(['apiKey']);
-        const syncData = await chrome.storage.sync.get(['settings']);
+// ---------- Keyboard commands ----------
 
-        const apiKey = localData.apiKey;
-        const mergedSettings = { ...DEFAULT_SETTINGS, ...syncData.settings };
+chrome.commands.onCommand.addListener(async (command, tab) => {
+    tab = tab || (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+    if (!tab?.id) return;
 
-        if (!apiKey) {
-            // Notify user to connect first
-            await sendNotification(
-                chrome.i18n.getMessage('notificationConnect'),
-                'error',
-            );
-            chrome.action.openPopup();
-            return;
+    if (command === 'open-palette') {
+        if (!(await openPalette(tab))) {
+            // Restricted page (chrome://, Web Store…): fall back to the popup.
+            chrome.action.openPopup().catch(() => {});
         }
-
-        // Create a title from the content (first 50 chars or first line)
-        const firstLine = content.split('\n')[0].trim();
-        const title =
-            firstLine.length > 50
-                ? firstLine.substring(0, 47) + '...'
-                : firstLine;
-
-        // Make API request
-        const response = await fetch(`${mergedSettings.apiEndpoint}/prompts`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Accept: 'application/json',
-                Authorization: `Bearer ${apiKey}`,
-            },
-            body: JSON.stringify({
-                title: title || 'Quick Save',
-                content: content,
-                status: mergedSettings.defaultStatus,
-                is_public: false,
-                notes: `Saved from: ${tab.url}`,
-            }),
-        });
-
-        const data = await response.json();
-
-        if (!response.ok) {
-            throw new Error(data.message || 'Failed to save');
-        }
-
-        // Send success notification
-        await sendNotification(
-            chrome.i18n.getMessage('notificationSaved'),
-            'success',
-        );
-
-        // Send message to content script to show visual feedback
-        // Send message to content script to show visual feedback
-        const sendMessage = async () => {
-            console.log(
-                'PromptPocket: Sending PROMPT_SAVED message to tab',
-                tab.id,
-            );
-            return chrome.tabs.sendMessage(tab.id, {
-                type: 'PROMPT_SAVED',
-                success: true,
-            });
-        };
-
+    } else if (command === 'quick-save') {
         try {
-            await sendMessage();
-            console.log('PromptPocket: Message sent successfully');
+            const [result] = await chrome.scripting.executeScript({
+                target: { tabId: tab.id },
+                func: () => window.getSelection()?.toString() || '',
+            });
+            const text = (result?.result || '').trim();
+            if (text) await quickSave(text, tab);
+            else notify(await t('quickSaveTip', { shortcut: 'Alt+Shift+S' }));
         } catch (e) {
-            console.warn(
-                'PromptPocket: First attempt failed, trying to inject script and retry',
-                e,
-            );
-            // If failed, try to inject the script first
-            try {
-                await chrome.scripting.executeScript({
-                    target: { tabId: tab.id },
-                    files: ['content.js'],
-                });
-                // Wait a small moment for script to initialize
-                await new Promise((resolve) => setTimeout(resolve, 100));
-                await sendMessage();
-                console.log(
-                    'PromptPocket: Message sent successfully after injection',
-                );
-            } catch (retryError) {
-                console.error(
-                    'PromptPocket: Failed to send message even after injection',
-                    retryError,
-                );
-            }
+            notify(chrome.i18n.getMessage('notificationFailed'));
         }
-    } catch (error) {
-        console.error('Quick save error:', error);
-        await sendNotification(
-            error.message || chrome.i18n.getMessage('notificationFailed'),
-            'error',
-        );
+    }
+});
+
+// ---------- Palette ----------
+
+async function injectContent(target) {
+    await chrome.scripting.executeScript({ target, files: CONTENT_FILES });
+}
+
+/** Opens the in-page palette. Returns false when the page can't be scripted. */
+async function openPalette(tab, { frameId, prompt } = {}) {
+    if (!tab?.id) return false;
+    const target = { tabId: tab.id, ...(frameId ? { frameIds: [frameId] } : {}) };
+    try {
+        await injectContent(target);
+        await chrome.scripting.executeScript({
+            target,
+            args: [{ prompt: prompt || null }],
+            func: (options) => globalThis.PPPalette?.open(options),
+        });
+        return true;
+    } catch (e) {
+        return false;
     }
 }
 
-// Send notification helper
-async function sendNotification(message, type = 'info') {
-    // Use chrome notifications API
-    const iconPath =
-        type === 'success' ? 'icons/icon48.png' : 'icons/icon48.png';
+async function toastInTab(tab, message, variant = 'success') {
+    try {
+        await injectContent({ tabId: tab.id });
+        await chrome.tabs.sendMessage(tab.id, { type: 'PP_TOAST', message, variant });
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
 
+/** Prompts for the palette: favorites, recent, then the rest when there is no query. */
+async function palettePrompts(query) {
+    if (query) return PPApi.prompts({ q: query });
+
+    const [favorites, recent, latest] = await Promise.all([
+        PPApi.prompts({ filter: 'favorites' }).catch(() => []),
+        PPApi.prompts({ filter: 'recent' }).catch(() => []),
+        PPApi.prompts().catch(() => []),
+    ]);
+    const seen = new Set();
+    const merged = [];
+    [
+        [favorites, 'favorites'],
+        [recent, 'recent'],
+        [latest, 'prompts'],
+    ].forEach(([list, group]) =>
+        list.forEach((prompt) => {
+            if (seen.has(prompt.id)) return;
+            seen.add(prompt.id);
+            merged.push({ ...prompt, _group: group });
+        }),
+    );
+    return merged.slice(0, 30);
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    // Only our own pages and content scripts can reach the API through here.
+    if (sender.id !== chrome.runtime.id || message?.target === 'offscreen') return false;
+
+    const reply = (promise) =>
+        promise.then((data) => sendResponse({ ok: true, data })).catch((error) => sendResponse({ ok: false, error: error.message, status: error.status }));
+
+    switch (message?.type) {
+        case 'PP_STATE':
+            PPApi.getApiKey().then((key) => sendResponse({ ok: true, connected: !!key }));
+            return true;
+        case 'PP_PROMPTS':
+            reply(palettePrompts(String(message.query || '').slice(0, 100)));
+            return true;
+        case 'PP_SNIPPETS':
+            reply(PPApi.snippets());
+            return true;
+        case 'PP_COPY_PROMPT':
+            reply(PPApi.copyPrompt(Number(message.id), message.variables && typeof message.variables === 'object' ? message.variables : {}));
+            return true;
+        default:
+            return false;
+    }
+});
+
+// ---------- Quick save ----------
+
+async function quickSave(content, tab) {
+    if (!(await PPApi.getApiKey())) {
+        notify(chrome.i18n.getMessage('notificationConnect'));
+        chrome.action.openPopup().catch(() => {});
+        return;
+    }
+
+    const settings = await getSettings();
+    const lang = (settings.language || PPLocales.detectLanguage()).toUpperCase();
+    const firstLine = content.split('\n').find((line) => line.trim())?.trim() || 'Quick Save';
+
+    try {
+        await PPApi.createPrompt({
+            title: firstLine.length > 60 ? `${firstLine.slice(0, 57)}…` : firstLine,
+            content,
+            status: settings.defaultStatus,
+            is_public: false,
+            tags: [lang],
+            notes: tab?.url ? `Source: ${tab.url}` : undefined,
+        });
+        const message = await t('savedToPocket');
+        if (!(tab && (await toastInTab(tab, message)))) notify(message);
+    } catch (error) {
+        notify(error.message || chrome.i18n.getMessage('notificationFailed'));
+    }
+}
+
+function notify(message) {
     chrome.notifications.create({
         type: 'basic',
-        iconUrl: iconPath,
+        iconUrl: 'icons/icon128.png',
         title: 'PromptPocket',
-        message: message,
+        message,
         priority: 1,
     });
 }
 
-// Listen for keyboard shortcuts
-chrome.commands?.onCommand?.addListener(async (command) => {
-    if (command === 'quick-save') {
-        // Get current tab and selection
-        const [tab] = await chrome.tabs.query({
-            active: true,
-            currentWindow: true,
-        });
-        if (!tab?.id) return;
+// ---------- Omnibox: "pp <query>" ----------
 
+const xml = (text) =>
+    String(text ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+
+const omnibox = { timer: null, results: new Map() };
+
+chrome.omnibox.onInputStarted.addListener(async () => {
+    const connected = !!(await PPApi.getApiKey());
+    chrome.omnibox.setDefaultSuggestion({
+        description: xml(connected ? chrome.i18n.getMessage('omniboxDefault') : chrome.i18n.getMessage('notificationConnect')),
+    });
+});
+
+chrome.omnibox.onInputChanged.addListener((text, suggest) => {
+    clearTimeout(omnibox.timer);
+    omnibox.timer = setTimeout(async () => {
+        if (!(await PPApi.getApiKey())) return suggest([]);
         try {
-            const results = await chrome.scripting.executeScript({
-                target: { tabId: tab.id },
-                func: () => window.getSelection()?.toString() || '',
-            });
-
-            const selectedText = results?.[0]?.result?.trim();
-            if (selectedText) {
-                // Ensure content script is injected before saving
-                try {
-                    await chrome.scripting.executeScript({
-                        target: { tabId: tab.id },
-                        files: ['content.js'],
-                    });
-                } catch (e) {
-                    // Ignore if already injected or other error, we try to save anyway
-                    console.log('Script injection attempted', e);
-                }
-                await quickSavePrompt(selectedText, tab);
-            } else {
-                await sendNotification(
-                    chrome.i18n.getMessage('notificationSelectText'),
-                    'error',
-                );
-            }
-        } catch (error) {
-            console.error('Failed to get selection:', error);
+            const prompts = await palettePrompts(text.trim().slice(0, 100));
+            omnibox.results.clear();
+            suggest(
+                prompts.slice(0, 8).map((prompt) => {
+                    omnibox.results.set(prompt.id, prompt);
+                    const summary = (prompt.description || prompt.content || '').replace(/\s+/g, ' ').slice(0, 80);
+                    return {
+                        content: `#${prompt.id} ${prompt.title}`.slice(0, 120),
+                        description: `<match>${xml(prompt.title)}</match>${summary ? ` <dim>— ${xml(summary)}</dim>` : ''}`,
+                    };
+                }),
+            );
+        } catch (e) {
+            suggest([]);
         }
+    }, 200);
+});
+
+chrome.omnibox.onInputEntered.addListener(async (text) => {
+    if (!(await PPApi.getApiKey())) {
+        chrome.action.openPopup().catch(() => {});
+        return;
+    }
+
+    let prompt = null;
+    const match = text.match(/^#(\d+)\b/);
+    if (match) prompt = omnibox.results.get(Number(match[1])) || null;
+    if (!prompt) prompt = (await PPApi.prompts({ q: text.trim().slice(0, 100) }).catch(() => []))[0] || null;
+    if (!prompt) {
+        notify(await t('noResults'));
+        return;
+    }
+
+    // Omnibox use grants activeTab: open the palette on the prompt (variables, insert).
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (await openPalette(tab, { prompt })) return;
+
+    // New tab page or restricted page: copy straight to the clipboard.
+    try {
+        const result = await PPApi.copyPrompt(prompt.id, {});
+        await copyToClipboard(result.content);
+        notify(`${await t('copied')} · ${prompt.title}`);
+    } catch (error) {
+        notify(error.message || (await t('failedToCopy')));
     }
 });
 
-// Listen for messages from popup or content scripts
-chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-    if (request.type === 'GET_PENDING_SELECTION') {
-        chrome.storage.local.get(
-            ['pendingSelection', 'sourceUrl', 'sourceTitle'],
-            (data) => {
-                sendResponse(data);
-                // Clear pending selection
-                chrome.storage.local.remove([
-                    'pendingSelection',
-                    'sourceUrl',
-                    'sourceTitle',
-                ]);
-            },
-        );
-        return true; // Keep channel open for async response
+// ---------- Clipboard (offscreen document) ----------
+
+async function copyToClipboard(text) {
+    const exists = await chrome.offscreen.hasDocument();
+    if (!exists) {
+        await chrome.offscreen.createDocument({
+            url: 'offscreen.html',
+            reasons: ['CLIPBOARD'],
+            justification: 'Copy the prompt chosen in the address bar to the clipboard.',
+        });
     }
-
-    if (request.type === 'QUICK_SAVE') {
-        quickSavePrompt(request.content, request.tab)
-            .then(() => {
-                sendResponse({ success: true });
-            })
-            .catch((error) => {
-                sendResponse({ success: false, error: error.message });
-            });
-        return true;
-    }
-});
-
-// Update context menu based on auth status
-async function updateContextMenu() {
-    // API key stored in local storage (not synced for security)
-    const { apiKey } = await chrome.storage.local.get(['apiKey']);
-
-    chrome.contextMenus.update('saveToPromptPocket', {
-        enabled: !!apiKey,
-    });
-
-    chrome.contextMenus.update('quickSaveToPromptPocket', {
-        enabled: !!apiKey,
-    });
+    await chrome.runtime.sendMessage({ target: 'offscreen', type: 'PP_OFFSCREEN_COPY', text });
 }
-
-// Listen for storage changes to update context menu
-chrome.storage.onChanged.addListener((changes, namespace) => {
-    if (namespace === 'local' && changes.apiKey) {
-        updateContextMenu();
-    }
-});
-
-// Initial context menu update
-// Initial context menu update not needed as onInstalled handles creation with correct state
-// and menus persist across restarts. Checks will happen via on storage change.

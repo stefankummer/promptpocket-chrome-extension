@@ -4,19 +4,31 @@
         "description": "The name of the extension"
     },
     "extensionDescription": {
-        "message": "KI-Prompts von jeder Seite in PromptPocket speichern. Organisieren, taggen und überall zugreifen. AES-256 verschlüsselt.",
-        "description": "The description of the extension"
+        "message": "Ihre Prompts, Snippets und Skills in einer Tasche. Per Tastenkürzel in ChatGPT, Claude oder jedes Textfeld einfügen.",
+        "description": "The description of the extension (max 132 characters)"
     },
     "contextMenuSave": {
-        "message": "In PromptPocket speichern",
+        "message": "In PromptPocket speichern…",
         "description": "Context menu item to save selection"
     },
     "contextMenuQuickSave": {
         "message": "Schnell in PromptPocket speichern",
-        "description": "Context menu item to quick save selection"
+        "description": "Context menu item / command to quick save selection"
+    },
+    "contextMenuInsert": {
+        "message": "Prompt oder Snippet einfügen…",
+        "description": "Context menu item on editable fields to open the palette"
+    },
+    "commandPalette": {
+        "message": "Prompt oder Snippet einfügen (Palette)",
+        "description": "Keyboard command that opens the in-page palette"
+    },
+    "omniboxDefault": {
+        "message": "Ihre PromptPocket-Prompts durchsuchen",
+        "description": "Default omnibox suggestion"
     },
     "notificationSaved": {
-        "message": "Prompt erfolgreich gespeichert!",
+        "message": "Prompt gespeichert!",
         "description": "Notification when prompt is saved"
     },
     "notificationFailed": {
@@ -24,11 +36,11 @@
         "description": "Notification when save fails"
     },
     "notificationConnect": {
-        "message": "Bitte verbinden Sie sich zuerst mit PromptPocket",
+        "message": "Verbinden Sie zuerst PromptPocket: Klicken Sie auf das Erweiterungssymbol",
         "description": "Notification when not connected"
     },
     "notificationSelectText": {
-        "message": "Bitte wählen Sie zuerst einen Text aus",
+        "message": "Markieren Sie zuerst Text",
         "description": "Notification when no text selected"
     }
 }

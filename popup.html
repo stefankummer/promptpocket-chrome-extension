@@ -7,586 +7,375 @@
         <link rel="stylesheet" href="popup.css" />
     </head>
     <body>
-        <div class="container">
+        <!-- Icon sprite (Lucide, same set as promptpocket.app) -->
+        <svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true">
+            <symbol id="i-home" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></symbol>
+            <symbol id="i-prompts" viewBox="0 0 24 24"><rect width="8" height="18" x="3" y="3" rx="1" /><path d="M7 3v18" /><path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z" /></symbol>
+            <symbol id="i-snippets" viewBox="0 0 24 24"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1" /><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1" /></symbol>
+            <symbol id="i-skills" viewBox="0 0 24 24"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /><path d="M12 22V12" /><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7" /><path d="m7.5 4.27 9 5.15" /></symbol>
+            <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="M12 5v14" /></symbol>
+            <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></symbol>
+            <symbol id="i-panel" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M15 3v18" /></symbol>
+            <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></symbol>
+            <symbol id="i-back" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></symbol>
+            <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></symbol>
+            <symbol id="i-insert" viewBox="0 0 24 24"><path d="M5 4h1a3 3 0 0 1 3 3 3 3 0 0 1 3-3h1" /><path d="M13 20h-1a3 3 0 0 1-3-3 3 3 0 0 1-3 3H5" /><path d="M5 16H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h1" /><path d="M13 8h7a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-7" /><path d="M9 7v10" /></symbol>
+            <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6" /><path d="M10 14 21 3" /><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></symbol>
+            <symbol id="i-star" viewBox="0 0 24 24"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z" /></symbol>
+            <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l4 2" /></symbol>
+            <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></symbol>
+            <symbol id="i-logout" viewBox="0 0 24 24"><path d="m16 17 5-5-5-5" /><path d="M21 12H9" /><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /></symbol>
+            <symbol id="i-zap" viewBox="0 0 24 24"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" /></symbol>
+            <symbol id="i-key" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /><circle cx="16.5" cy="7.5" r=".5" /></symbol>
+            <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="M16 13H8" /><path d="M16 17H8" /></symbol>
+            <symbol id="i-paste" viewBox="0 0 24 24"><path d="M15 2H9a1 1 0 0 0-1 1v2c0 .6.4 1 1 1h6c.6 0 1-.4 1-1V3c0-.6-.4-1-1-1Z" /><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2M16 4h2a2 2 0 0 1 2 2v2M11 14h10" /><path d="m17 10 4 4-4 4" /></symbol>
+            <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></symbol>
+            <symbol id="i-keyboard" viewBox="0 0 24 24"><path d="M10 8h.01" /><path d="M12 12h.01" /><path d="M14 8h.01" /><path d="M16 12h.01" /><path d="M18 8h.01" /><path d="M6 8h.01" /><path d="M7 16h10" /><path d="M8 12h.01" /><rect width="20" height="16" x="2" y="4" rx="2" /></symbol>
+        </svg>
+
+        <div class="app">
             <!-- Header -->
-            <header class="header">
-                <a href="https://promptpocket.app" target="_blank" class="logo" title="promptpocket.app">
-                    <div class="logo-icon">
-                        <svg
-                            width="18"
-                            height="18"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                        >
-                            <path
-                                d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"
-                            />
-                            <path d="M5 3v4" />
-                            <path d="M19 17v4" />
-                            <path d="M3 5h4" />
-                            <path d="M17 19h4" />
+            <header class="app-header">
+                <a href="https://promptpocket.app" target="_blank" rel="noopener" class="brand" title="promptpocket.app">
+                    <span class="brand-mark">
+                        <svg viewBox="0 0 48 48" aria-hidden="true">
+                            <path d="M14 37V11h10.5a9.5 9.5 0 0 1 0 19H14" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" />
+                            <path class="spark" d="M24.5 16.75c.45 2.4 1.35 3.3 3.75 3.75-2.4.45-3.3 1.35-3.75 3.75-.45-2.4-1.35-3.3-3.75-3.75 2.4-.45 3.3-1.35 3.75-3.75z" />
                         </svg>
-                    </div>
-                    <span data-i18n="appName">PromptPocket</span>
+                    </span>
+                    <span class="brand-word">Prompt<strong>Pocket</strong></span>
                 </a>
-                <button
-                    id="settingsBtn"
-                    class="icon-btn"
-                    data-i18n-title="settings"
-                    title="Settings"
-                >
-                    <svg
-                        width="18"
-                        height="18"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                    >
-                        <circle cx="12" cy="12" r="3"></circle>
-                        <path
-                            d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"
-                        ></path>
-                    </svg>
-                </button>
+                <div class="header-actions">
+                    <button id="panelBtn" class="icon-btn" type="button" data-i18n-title="openSidePanel" data-i18n-aria="openSidePanel">
+                        <svg class="icon"><use href="#i-panel" /></svg>
+                    </button>
+                    <button id="settingsBtn" class="icon-btn" type="button" data-i18n-title="settings" data-i18n-aria="settings">
+                        <svg class="icon"><use href="#i-settings" /></svg>
+                    </button>
+                </div>
             </header>
 
-            <!-- Encryption Badge -->
-            <div class="encryption-badge" id="encryptionBadge">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-                    <path d="m9 12 2 2 4-4"/>
-                </svg>
-                <span data-i18n="encryptionBadge">AES-256 Encrypted</span>
-            </div>
-
-            <!-- Login View -->
-            <div id="loginView" class="view">
-                <div class="login-content">
-                    <div class="login-icon">
-                        <svg
-                            width="48"
-                            height="48"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.5"
-                        >
-                            <rect
-                                x="3"
-                                y="11"
-                                width="18"
-                                height="11"
-                                rx="2"
-                                ry="2"
-                            ></rect>
-                            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            <!-- Login -->
+            <main id="loginView" class="view hidden">
+                <div class="login">
+                    <span class="login-mark brand-mark">
+                        <svg viewBox="0 0 48 48" aria-hidden="true">
+                            <path d="M14 37V11h10.5a9.5 9.5 0 0 1 0 19H14" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" />
+                            <path class="spark" d="M24.5 16.75c.45 2.4 1.35 3.3 3.75 3.75-2.4.45-3.3 1.35-3.75 3.75-.45-2.4-1.35-3.3-3.75-3.75 2.4-.45 3.3-1.35 3.75-3.75z" />
                         </svg>
-                    </div>
-                    <h2 data-i18n="connectTitle">Connect to PromptPocket</h2>
-                    <p class="login-description" data-i18n="connectDescription">
-                        Enter your API key to start saving prompts from any
-                        website.
-                    </p>
-                    <div class="form-group">
-                        <label for="apiKeyInput" data-i18n="apiKey"
-                            >API Key</label
-                        >
-                        <input
-                            type="password"
-                            id="apiKeyInput"
-                            data-i18n-placeholder="apiKeyPlaceholder"
-                            placeholder="ppk_XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
-                        />
-                    </div>
-                    <button id="connectBtn" class="btn btn-primary btn-block">
-                        <span data-i18n="connect">Connect</span>
-                    </button>
-                    <p class="help-text">
-                        <span data-i18n="findApiKey"
-                            >Find your API key in your</span
-                        >
-                        <a
-                            id="apiKeyLink"
-                            href="https://promptpocket.app/en/settings/api-key"
-                            target="_blank"
-                            data-i18n="accountSettings"
-                            >account settings</a
-                        >
+                    </span>
+                    <h1 class="login-title" data-i18n="connectTitle">Connect your pocket</h1>
+                    <p class="login-text" data-i18n="connectDescription"></p>
+                    <label class="field">
+                        <span class="field-label" data-i18n="apiKey">API key</span>
+                        <input type="password" id="apiKeyInput" autocomplete="off" spellcheck="false" data-i18n-placeholder="apiKeyPlaceholder" />
+                    </label>
+                    <button id="connectBtn" type="button" class="btn btn-filled btn-block" data-i18n="connect">Connect</button>
+                    <a id="apiKeyLink" class="btn btn-tonal btn-block" href="https://promptpocket.app/en/settings/api-key" target="_blank" rel="noopener">
+                        <svg class="icon"><use href="#i-key" /></svg>
+                        <span data-i18n="getApiKey">Get my API key</span>
+                    </a>
+                    <p class="login-foot">
+                        <span data-i18n="noAccount">No account yet?</span>
+                        <a id="registerLink" href="https://promptpocket.app/en/register" target="_blank" rel="noopener" data-i18n="createAccount">Create one for free</a>
                     </p>
                 </div>
-            </div>
+            </main>
 
-            <!-- Main View -->
+            <!-- Main -->
             <div id="mainView" class="view hidden">
-                <!-- User Info Bar -->
-                <div class="user-bar">
-                    <div class="user-info">
-                        <div class="user-avatar" id="userAvatar">U</div>
-                        <span class="user-name" id="userName">User</span>
-                    </div>
-                    <button
-                        id="logoutBtn"
-                        class="btn btn-sm btn-ghost"
-                        data-i18n="logout"
-                    >
-                        Logout
+                <nav class="tabs" role="tablist">
+                    <button class="tab active" type="button" role="tab" data-tab="home">
+                        <svg class="icon"><use href="#i-home" /></svg><span data-i18n="navHome">Home</span>
                     </button>
-                </div>
+                    <button class="tab" type="button" role="tab" data-tab="prompts">
+                        <svg class="icon"><use href="#i-prompts" /></svg><span data-i18n="navPrompts">Prompts</span>
+                    </button>
+                    <button class="tab" type="button" role="tab" data-tab="snippets">
+                        <svg class="icon"><use href="#i-snippets" /></svg><span data-i18n="navSnippets">Snippets</span>
+                    </button>
+                    <button class="tab" type="button" role="tab" data-tab="skills">
+                        <svg class="icon"><use href="#i-skills" /></svg><span data-i18n="navSkills">Skills</span>
+                    </button>
+                </nav>
 
-                <!-- Tabs -->
-                <div class="tabs">
-                    <button
-                        class="tab active"
-                        data-tab="add"
-                        data-i18n="addPrompt"
-                    >
-                        Add Prompt
-                    </button>
-                    <button class="tab" data-tab="search" data-i18n="searchPrompts">
-                        Search
-                    </button>
-                    <button class="tab" data-tab="quick" data-i18n="quickSave">
-                        Quick Save
-                    </button>
-                </div>
+                <main class="panes">
+                    <!-- Home -->
+                    <section id="homePane" class="pane active">
+                        <p id="greeting" class="greeting"></p>
 
-                <!-- Add Prompt Tab -->
-                <div id="addTab" class="tab-content active">
-                    <form id="promptForm">
-                        <div class="form-group">
-                            <label for="promptTitle"
-                                ><span data-i18n="title">Title</span>
-                                <span class="required">*</span></label
-                            >
-                            <input
-                                type="text"
-                                id="promptTitle"
-                                data-i18n-placeholder="titlePlaceholder"
-                                placeholder="Enter prompt title"
-                                required
-                            />
+                        <div class="tip-card">
+                            <span class="tip-icon"><svg class="icon"><use href="#i-zap" /></svg></span>
+                            <div>
+                                <p class="tip-title" data-i18n="paletteTipTitle">Insert prompts anywhere</p>
+                                <p class="tip-text" id="paletteTip"></p>
+                                <p class="tip-text tip-sub" id="omniboxTip"></p>
+                            </div>
                         </div>
 
-                        <div class="form-group">
-                            <label for="promptContent"
-                                ><span data-i18n="content">Content</span>
-                                <span class="required">*</span></label
-                            >
-                            <textarea
-                                id="promptContent"
-                                rows="5"
-                                data-i18n-placeholder="contentPlaceholder"
-                                placeholder="Enter your prompt content..."
-                                required
-                            ></textarea>
-                            <button
-                                type="button"
-                                id="getSelectionBtn"
-                                class="btn btn-sm btn-ghost mt-1"
-                            >
-                                <svg
-                                    width="14"
-                                    height="14"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="2"
-                                >
-                                    <path
-                                        d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"
-                                    ></path>
-                                    <rect
-                                        x="8"
-                                        y="2"
-                                        width="8"
-                                        height="4"
-                                        rx="1"
-                                        ry="1"
-                                    ></rect>
-                                </svg>
-                                <span data-i18n="getSelectedText"
-                                    >Get selected text</span
-                                >
+                        <h2 class="section-title"><svg class="icon"><use href="#i-star" /></svg><span data-i18n="favorites">Favorites</span></h2>
+                        <div id="favoritesList" class="list"></div>
+
+                        <h2 class="section-title"><svg class="icon"><use href="#i-history" /></svg><span data-i18n="recent">Recently used</span></h2>
+                        <div id="recentList" class="list"></div>
+
+                        <p class="hint-line" id="quickSaveTip"></p>
+                    </section>
+
+                    <!-- Prompts -->
+                    <section id="promptsPane" class="pane">
+                        <label class="search-field">
+                            <svg class="icon"><use href="#i-search" /></svg>
+                            <input type="search" id="promptsSearch" autocomplete="off" data-i18n-placeholder="searchPrompts" />
+                        </label>
+                        <div id="promptsList" class="list"></div>
+                    </section>
+
+                    <!-- Snippets -->
+                    <section id="snippetsPane" class="pane">
+                        <label class="search-field">
+                            <svg class="icon"><use href="#i-search" /></svg>
+                            <input type="search" id="snippetsSearch" autocomplete="off" data-i18n-placeholder="searchSnippets" />
+                        </label>
+                        <div id="snippetsList" class="list"></div>
+                    </section>
+
+                    <!-- Skills -->
+                    <section id="skillsPane" class="pane">
+                        <label class="search-field">
+                            <svg class="icon"><use href="#i-search" /></svg>
+                            <input type="search" id="skillsSearch" autocomplete="off" data-i18n-placeholder="searchSkills" />
+                        </label>
+                        <div class="segmented" role="radiogroup" id="skillsScope">
+                            <button type="button" class="segment active" data-scope="mine" data-i18n="skillsMine">Mine</button>
+                            <button type="button" class="segment" data-scope="public" data-i18n="skillsPublic">Library</button>
+                        </div>
+                        <div id="skillsList" class="list"></div>
+                    </section>
+
+                    <!-- Detail -->
+                    <section id="detailPane" class="pane">
+                        <button id="detailBack" type="button" class="btn btn-text btn-sm back-btn">
+                            <svg class="icon"><use href="#i-back" /></svg><span data-i18n="back">Back</span>
+                        </button>
+                        <div id="detailContent"></div>
+                    </section>
+
+                    <!-- Add -->
+                    <section id="addPane" class="pane">
+                        <div class="add-header">
+                            <button id="addBack" type="button" class="icon-btn" data-i18n-title="back" data-i18n-aria="back">
+                                <svg class="icon"><use href="#i-back" /></svg>
                             </button>
-                        </div>
-
-                        <div class="form-group">
-                            <label
-                                for="promptDescription"
-                                data-i18n="description"
-                                >Description</label
-                            >
-                            <input
-                                type="text"
-                                id="promptDescription"
-                                data-i18n-placeholder="descriptionPlaceholder"
-                                placeholder="Brief description (optional)"
-                            />
-                        </div>
-
-                        <div class="form-group">
-                            <label data-i18n="folder">Folder</label>
-                            <div class="multiselect" id="folderSelect">
-                                <div class="multiselect-input" id="folderInput">
-                                    <div
-                                        class="selected-items"
-                                        id="selectedFolder"
-                                    ></div>
-                                    <input
-                                        type="text"
-                                        id="folderSearch"
-                                        data-i18n-placeholder="searchFolder"
-                                        placeholder="Search or create folder..."
-                                    />
-                                </div>
-                                <div
-                                    class="multiselect-dropdown hidden"
-                                    id="folderDropdown"
-                                >
-                                    <div
-                                        class="dropdown-list"
-                                        id="folderList"
-                                    ></div>
-                                </div>
+                            <div class="segmented segmented-grow" role="radiogroup" id="addType">
+                                <button type="button" class="segment active" data-type="prompt" data-i18n="typePrompt">Prompt</button>
+                                <button type="button" class="segment" data-type="snippet" data-i18n="typeSnippet">Snippet</button>
+                                <button type="button" class="segment" data-type="skill" data-i18n="typeSkill">Skill</button>
                             </div>
                         </div>
 
-                        <div class="form-group">
-                            <label data-i18n="aiTools">AI Tools</label>
-                            <div class="multiselect" id="toolsSelect">
-                                <div class="multiselect-input" id="toolsInput">
-                                    <div
-                                        class="selected-items"
-                                        id="selectedTools"
-                                    ></div>
-                                    <input
-                                        type="text"
-                                        id="toolsSearch"
-                                        data-i18n-placeholder="searchTools"
-                                        placeholder="Search or add tools..."
-                                    />
+                        <!-- Prompt form -->
+                        <form id="promptForm" class="form" novalidate>
+                            <label class="field">
+                                <span class="field-label"><span data-i18n="title">Title</span> <span class="req">*</span></span>
+                                <input type="text" id="promptTitle" maxlength="255" data-i18n-placeholder="titlePlaceholder" />
+                            </label>
+                            <div class="field">
+                                <div class="field-label-row">
+                                    <label class="field-label" for="promptContent"><span data-i18n="content">Content</span> <span class="req">*</span></label>
+                                    <button type="button" id="useSelectionBtn" class="btn btn-text btn-xs">
+                                        <svg class="icon"><use href="#i-paste" /></svg><span data-i18n="useSelection">Use selected text</span>
+                                    </button>
                                 </div>
-                                <div
-                                    class="multiselect-dropdown hidden"
-                                    id="toolsDropdown"
-                                >
-                                    <div
-                                        class="dropdown-list"
-                                        id="toolsList"
-                                    ></div>
-                                </div>
+                                <textarea id="promptContent" rows="6" class="mono" data-i18n-placeholder="contentPlaceholder"></textarea>
                             </div>
-                        </div>
-
-                        <div class="form-group">
-                            <label data-i18n="tags">Tags</label>
-                            <div class="multiselect" id="tagsSelect">
-                                <div class="multiselect-input" id="tagsInput">
-                                    <div
-                                        class="selected-items"
-                                        id="selectedTags"
-                                    ></div>
-                                    <input
-                                        type="text"
-                                        id="tagsSearch"
-                                        data-i18n-placeholder="searchTags"
-                                        placeholder="Search or add tags..."
-                                    />
-                                </div>
-                                <div
-                                    class="multiselect-dropdown hidden"
-                                    id="tagsDropdown"
-                                >
-                                    <div
-                                        class="dropdown-list"
-                                        id="tagsList"
-                                    ></div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="promptNotes" data-i18n="notes"
-                                >Notes (private)</label
-                            >
-                            <textarea
-                                id="promptNotes"
-                                rows="2"
-                                data-i18n-placeholder="notesPlaceholder"
-                                placeholder="Personal notes, only visible to you..."
-                            ></textarea>
-                        </div>
-
-                        <div class="form-row form-row-status">
-                            <div class="form-group">
-                                <label for="promptStatus" data-i18n="status"
-                                    >Status</label
-                                >
-                                <select id="promptStatus">
-                                    <option
-                                        value="published"
-                                        data-i18n="published"
-                                    >
-                                        Published
-                                    </option>
-                                    <option value="draft" data-i18n="draft">
-                                        Draft
-                                    </option>
-                                </select>
-                            </div>
-                            <div class="form-group">
-                                <label for="promptPublic" data-i18n="visibility"
-                                    >Visibility</label
-                                >
-                                <label
-                                    class="toggle-switch toggle-switch--boxed"
-                                >
-                                    <input type="checkbox" id="promptPublic" />
-                                    <span class="toggle-track"></span>
-                                    <span
-                                        class="toggle-text"
-                                        id="visibilityLabel"
-                                        data-i18n="private"
-                                        >Private</span
-                                    >
+                            <label class="field">
+                                <span class="field-label" data-i18n="description">Description</span>
+                                <input type="text" id="promptDescription" maxlength="255" data-i18n-placeholder="descriptionPlaceholder" />
+                            </label>
+                            <div class="field-row">
+                                <label class="field">
+                                    <span class="field-label"><span data-i18n="language">Language</span> <span class="req">*</span></span>
+                                    <select id="promptLanguage">
+                                        <option value="EN">English (EN)</option>
+                                        <option value="FR">Français (FR)</option>
+                                        <option value="DE">Deutsch (DE)</option>
+                                        <option value="ES">Español (ES)</option>
+                                        <option value="IT">Italiano (IT)</option>
+                                        <option value="PT">Português (PT)</option>
+                                    </select>
+                                </label>
+                                <label class="field">
+                                    <span class="field-label" data-i18n="folder">Folder</span>
+                                    <select id="promptFolder"></select>
                                 </label>
                             </div>
-                        </div>
+                            <div class="field">
+                                <label class="field-label" for="promptTagsInput" data-i18n="tags">Tags</label>
+                                <div class="chips-input" data-chips="promptTags">
+                                    <input type="text" id="promptTagsInput" list="tagSuggestions" maxlength="50" data-i18n-placeholder="tagsPlaceholder" />
+                                </div>
+                            </div>
+                            <details class="disclosure">
+                                <summary data-i18n="notes">Private notes</summary>
+                                <textarea id="promptNotes" rows="3" maxlength="10000" data-i18n-placeholder="notesPlaceholder"></textarea>
+                            </details>
+                            <label class="switch-row">
+                                <span><span class="switch-title" data-i18n="published">Published</span><span class="switch-hint" data-i18n="publishedHint"></span></span>
+                                <input type="checkbox" id="promptPublished" class="switch" checked />
+                            </label>
+                            <label class="switch-row">
+                                <span><span class="switch-title" data-i18n="sharePublicly">Share publicly</span><span class="switch-hint" data-i18n="publicHint"></span></span>
+                                <input type="checkbox" id="promptPublic" class="switch" />
+                            </label>
+                            <button type="submit" class="btn btn-filled btn-block" data-i18n="savePrompt">Save prompt</button>
+                        </form>
 
-                        <button
-                            type="submit"
-                            id="saveBtn"
-                            class="btn btn-primary btn-block"
-                        >
-                            <svg
-                                width="16"
-                                height="16"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="2"
-                            >
-                                <path
-                                    d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"
-                                ></path>
-                                <polyline
-                                    points="17 21 17 13 7 13 7 21"
-                                ></polyline>
-                                <polyline points="7 3 7 8 15 8"></polyline>
-                            </svg>
-                            <span data-i18n="savePrompt">Save Prompt</span>
-                        </button>
-                    </form>
-                </div>
+                        <!-- Snippet form -->
+                        <form id="snippetForm" class="form" novalidate hidden>
+                            <label class="field">
+                                <span class="field-label"><span data-i18n="snippetName">Name</span> <span class="req">*</span></span>
+                                <input type="text" id="snippetName" class="mono" maxlength="50" pattern="[A-Za-z0-9_-]+" data-i18n-placeholder="snippetNamePlaceholder" />
+                                <span class="field-hint" data-i18n="snippetNameHint"></span>
+                            </label>
+                            <label class="field">
+                                <span class="field-label"><span data-i18n="content">Content</span> <span class="req">*</span></span>
+                                <textarea id="snippetContent" rows="6" class="mono" maxlength="10000" data-i18n-placeholder="snippetContentPlaceholder"></textarea>
+                            </label>
+                            <label class="field">
+                                <span class="field-label" data-i18n="description">Description</span>
+                                <input type="text" id="snippetDescription" maxlength="255" data-i18n-placeholder="descriptionPlaceholder" />
+                            </label>
+                            <button type="submit" class="btn btn-filled btn-block" data-i18n="saveSnippet">Save snippet</button>
+                        </form>
 
-                <!-- Search Tab -->
-                <div id="searchTab" class="tab-content">
-                    <div class="form-group">
-                        <div class="search-input-wrapper">
-                            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <circle cx="11" cy="11" r="8"></circle>
-                                <path d="m21 21-4.35-4.35"></path>
-                            </svg>
-                            <input
-                                type="text"
-                                id="searchPromptsInput"
-                                data-i18n-placeholder="searchPromptsPlaceholder"
-                                placeholder="Search your prompts..."
-                                autocomplete="off"
-                            />
-                        </div>
-                        <p class="search-hint" data-i18n="searchHint">Search by title, content, description or tags</p>
-                    </div>
-                    <div id="searchResults" class="search-results"></div>
-                </div>
+                        <!-- Skill form -->
+                        <form id="skillForm" class="form" novalidate hidden>
+                            <label class="field">
+                                <span class="field-label"><span data-i18n="title">Title</span> <span class="req">*</span></span>
+                                <input type="text" id="skillTitle" maxlength="255" data-i18n-placeholder="titlePlaceholder" />
+                            </label>
+                            <label class="field">
+                                <span class="field-label"><span data-i18n="skillName">Identifier</span> <span class="req">*</span></span>
+                                <input type="text" id="skillName" class="mono" maxlength="64" placeholder="pdf-processing" />
+                                <span class="field-hint" data-i18n="skillNameHint"></span>
+                            </label>
+                            <label class="field">
+                                <span class="field-label" data-i18n="description">Description</span>
+                                <textarea id="skillDescription" rows="2" maxlength="1024" data-i18n-placeholder="skillDescriptionPlaceholder"></textarea>
+                            </label>
+                            <label class="field">
+                                <span class="field-label"><span data-i18n="skillInstructions">Instructions (SKILL.md)</span> <span class="req">*</span></span>
+                                <textarea id="skillContent" rows="8" class="mono" data-i18n-placeholder="skillInstructionsPlaceholder"></textarea>
+                            </label>
+                            <div class="field">
+                                <label class="field-label" for="skillTagsInput" data-i18n="tags">Tags</label>
+                                <div class="chips-input" data-chips="skillTags">
+                                    <input type="text" id="skillTagsInput" list="tagSuggestions" maxlength="50" data-i18n-placeholder="tagsPlaceholder" />
+                                </div>
+                            </div>
+                            <label class="switch-row">
+                                <span><span class="switch-title" data-i18n="published">Published</span></span>
+                                <input type="checkbox" id="skillPublished" class="switch" checked />
+                            </label>
+                            <label class="switch-row">
+                                <span><span class="switch-title" data-i18n="sharePublicly">Share publicly</span><span class="switch-hint" data-i18n="publicHint"></span></span>
+                                <input type="checkbox" id="skillPublic" class="switch" />
+                            </label>
+                            <button type="submit" class="btn btn-filled btn-block" data-i18n="saveSkill">Save skill</button>
+                        </form>
+                        <datalist id="tagSuggestions"></datalist>
+                    </section>
+                </main>
 
-                <!-- Prompt Detail View (shown when a search result is clicked) -->
-                <div id="promptDetailView" class="tab-content">
-                    <button type="button" id="backToSearchBtn" class="btn btn-sm btn-ghost mb-2">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M19 12H5"></path>
-                            <polyline points="12 19 5 12 12 5"></polyline>
-                        </svg>
-                        <span data-i18n="back">Back</span>
-                    </button>
-                    <div id="promptDetailContent"></div>
-                </div>
-
-                <!-- Quick Save Tab -->
-                <div id="quickTab" class="tab-content hidden">
-                    <div class="quick-save-info">
-                        <svg
-                            width="32"
-                            height="32"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.5"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                        >
-                            <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"></path>
-                        </svg>
-                        <h3 data-i18n="quickSaveTitle">Quick Save</h3>
-                        <p data-i18n="quickSaveDescription">
-                            Select text on any webpage and right-click to
-                            quickly save it as a prompt.
-                        </p>
-                        <p class="text-muted" data-i18n="keyboardShortcut">
-                            Or use the keyboard shortcut:
-                        </p>
-                        <kbd>Alt + Shift + S</kbd>
-                    </div>
-                </div>
+                <button id="fab" class="fab" type="button" data-i18n-title="add" data-i18n-aria="add">
+                    <svg class="icon"><use href="#i-plus" /></svg>
+                </button>
             </div>
 
-            <!-- Settings View -->
+            <!-- Settings -->
             <div id="settingsView" class="view hidden">
                 <div class="settings-header">
-                    <button id="backBtn" class="icon-btn">
-                        <svg
-                            width="18"
-                            height="18"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                        >
-                            <path d="M19 12H5"></path>
-                            <polyline points="12 19 5 12 12 5"></polyline>
-                        </svg>
+                    <button id="settingsBack" type="button" class="icon-btn" data-i18n-title="back" data-i18n-aria="back">
+                        <svg class="icon"><use href="#i-back" /></svg>
                     </button>
-                    <h2 data-i18n="settingsTitle">Settings</h2>
+                    <h1 data-i18n="settingsTitle">Settings</h1>
                 </div>
 
-                <div class="settings-content">
-                    <div class="setting-item">
-                        <label data-i18n="language">Language</label>
-                        <select id="languageSelect">
-                            <option value="en">English</option>
-                            <option value="fr">Français</option>
-                            <option value="de">Deutsch</option>
-                        </select>
+                <div class="settings">
+                    <div id="accountCard" class="card account-card hidden">
+                        <span id="userAvatar" class="avatar">U</span>
+                        <div class="account-info">
+                            <span class="account-label" data-i18n="account">Account</span>
+                            <span id="userName" class="account-name"></span>
+                        </div>
+                        <button id="logoutBtn" type="button" class="btn btn-text btn-sm">
+                            <svg class="icon"><use href="#i-logout" /></svg><span data-i18n="logout">Log out</span>
+                        </button>
                     </div>
 
-                    <div class="setting-item">
-                        <label data-i18n="theme">Theme</label>
-                        <select id="themeSelect">
-                            <option value="system" data-i18n="themeSystem">
-                                System
-                            </option>
-                            <option value="light" data-i18n="themeLight">
-                                Light
-                            </option>
-                            <option value="dark" data-i18n="themeDark">
-                                Dark
-                            </option>
-                        </select>
-                    </div>
-
-                    <div class="setting-item">
-                        <label data-i18n="apiEndpoint">API Endpoint</label>
-                        <input
-                            type="text"
-                            id="apiEndpoint"
-                            value="https://promptpocket.app/api/v1"
-                            disabled
-                        />
-                    </div>
-
-                    <div class="setting-item">
-                        <label data-i18n="defaultStatus">Default Status</label>
-                        <select id="defaultStatus">
-                            <option value="published" data-i18n="published">
-                                Published
-                            </option>
-                            <option value="draft" data-i18n="draft">
-                                Draft
-                            </option>
-                        </select>
-                    </div>
-
-                    <div class="setting-item">
-                        <label class="toggle-switch">
-                            <input type="checkbox" id="autoGetSelection" />
-                            <span class="toggle-track"></span>
-                            <span class="toggle-text" data-i18n="autoFill"
-                                >Auto-fill with selected text</span
-                            >
+                    <div class="card">
+                        <div class="field-row">
+                            <label class="field">
+                                <span class="field-label">Language</span>
+                                <select id="languageSelect">
+                                    <option value="en">English</option>
+                                    <option value="fr">Français</option>
+                                    <option value="de">Deutsch</option>
+                                </select>
+                            </label>
+                            <label class="field">
+                                <span class="field-label" data-i18n="theme">Theme</span>
+                                <select id="themeSelect">
+                                    <option value="system" data-i18n="themeSystem">System</option>
+                                    <option value="light" data-i18n="themeLight">Light</option>
+                                    <option value="dark" data-i18n="themeDark">Dark</option>
+                                </select>
+                            </label>
+                        </div>
+                        <label class="field">
+                            <span class="field-label" data-i18n="defaultStatus">New prompts are</span>
+                            <select id="defaultStatus">
+                                <option value="published" data-i18n="published">Published</option>
+                                <option value="draft" data-i18n="draft">Draft</option>
+                            </select>
+                        </label>
+                        <label class="switch-row">
+                            <span class="switch-title" data-i18n="autoFill">Prefill new prompts with the selected text</span>
+                            <input type="checkbox" id="autoGetSelection" class="switch" />
                         </label>
                     </div>
 
-                    <div class="setting-item">
-                        <label data-i18n="shortcutTitle"
-                            >Keyboard Shortcut</label
-                        >
-                        <div class="shortcut-setting">
-                            <kbd id="currentShortcut">Alt + Shift + S</kbd>
-                            <button
-                                id="shortcutsBtn"
-                                class="btn btn-sm btn-ghost"
-                                data-i18n="changeShortcut"
-                            >
-                                Change
-                            </button>
-                        </div>
+                    <div class="card">
+                        <p class="card-title"><svg class="icon"><use href="#i-keyboard" /></svg><span data-i18n="shortcuts">Keyboard shortcuts</span></p>
+                        <div class="shortcut-row"><span data-i18n="shortcutPalette">Open the palette</span><kbd id="shortcutPalette">Alt+Shift+P</kbd></div>
+                        <div class="shortcut-row"><span data-i18n="shortcutQuickSave">Quick save the selection</span><kbd id="shortcutQuickSave">Alt+Shift+S</kbd></div>
+                        <button id="shortcutsBtn" type="button" class="btn btn-text btn-sm" data-i18n="changeShortcuts">Change</button>
                     </div>
 
-                    <button
-                        id="saveSettingsBtn"
-                        class="btn btn-primary btn-block"
-                        data-i18n="saveSettings"
-                    >
-                        Save Settings
-                    </button>
+                    <button id="saveSettingsBtn" type="button" class="btn btn-filled btn-block" data-i18n="saveSettings">Save settings</button>
 
-                    <hr />
-
-                    <div class="setting-item danger-zone">
-                        <label data-i18n="dangerZone">Danger Zone</label>
-                        <button
-                            id="clearDataBtn"
-                            class="btn btn-danger btn-block"
-                            data-i18n="clearAllData"
-                        >
-                            Clear All Data
-                        </button>
-                        <p class="danger-zone-hint" data-i18n="clearDataHint">
-                            This only removes local data and disconnects the
-                            extension. Your PromptPocket account is not
-                            affected.
-                        </p>
+                    <div class="card card-danger">
+                        <p class="card-title" data-i18n="dangerZone">Danger zone</p>
+                        <button id="clearDataBtn" type="button" class="btn btn-danger btn-block" data-i18n="clearAllData">Clear extension data</button>
+                        <p class="field-hint" data-i18n="clearDataHint"></p>
                     </div>
 
-                    <p class="privacy-link">
-                        <a
-                            id="privacyPolicyLink"
-                            href="https://promptpocket.app/en/privacy"
-                            target="_blank"
-                            data-i18n="privacyPolicy"
-                            >Privacy Policy</a
-                        >
+                    <p class="settings-foot">
+                        <a id="privacyPolicyLink" href="https://promptpocket.app/en/privacy" target="_blank" rel="noopener" data-i18n="privacyPolicy">Privacy policy</a>
+                        <span>·</span>
+                        <span id="versionLabel"></span>
                     </p>
                 </div>
             </div>
 
-            <!-- Toast Notification -->
-            <div id="toast" class="toast hidden">
-                <span id="toastMessage"></span>
-            </div>
-
-            <!-- Loading Overlay -->
-            <div id="loadingOverlay" class="loading-overlay hidden">
-                <div class="spinner"></div>
-            </div>
+            <div id="toast" class="toast" role="status" aria-live="polite"></div>
+            <div id="loading" class="loading hidden"><div class="spinner"></div></div>
         </div>
 
         <script src="locales.js"></script>
+        <script src="lib/text.js"></script>
+        <script src="lib/api.js"></script>
         <script src="popup.js"></script>
     </body>
 </html>
