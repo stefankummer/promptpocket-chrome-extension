@@ -158,7 +158,7 @@
     };
 
     const storage = {
-        local: { apiKey: 'ppk_demo' },
+        local: params.get('scene') === 'login' ? {} : { apiKey: 'ppk_demo' },
         sync: { settings: { language: LANG, theme: THEME, defaultStatus: 'published', autoGetSelection: false } },
     };
     const area = (name) => ({
@@ -224,7 +224,13 @@
             await wait(400);
             const click = (selector) => document.querySelector(selector)?.click();
 
-            if (scene === 'prompt-detail') {
+            if (scene === 'settings') {
+                click('#settingsBtn');
+            } else if (scene === 'prompts') {
+                click('.tab[data-tab="prompts"]');
+            } else if (scene === 'prompt-detail') {
+                click('.tab[data-tab="prompts"]');
+                await wait(300);
                 click('#favoritesList .item');
                 await wait(300);
                 const values = { name: 'Sarah', role: 'Head of Growth', company: 'Fernway', offer: 'a two-week onboarding audit', my_name: 'Alex' };
@@ -239,15 +245,11 @@
                 await wait(300);
                 click('#skillsList .item');
             } else if (scene === 'add') {
-                click('#fab');
-                await wait(200);
                 document.getElementById('promptTitle').value = 'Turn a bug report into a user story';
                 document.getElementById('promptContent').value = 'Rewrite this bug report as a user story with acceptance criteria in Gherkin.\n\n{report}';
                 document.getElementById('promptDescription').value = 'Clear stories for the backlog';
                 document.activeElement?.blur();
             } else if (scene === 'add-snippet') {
-                click('#fab');
-                await wait(200);
                 click('#addType [data-type="snippet"]');
                 document.getElementById('snippetName').value = 'signature';
                 document.getElementById('snippetContent').value = 'Best,\n{my_name}\nFounder, Atelier Lumen';
