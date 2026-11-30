@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <title>AI chat (demo)</title>
+        <style>
+            * { box-sizing: border-box; margin: 0; padding: 0; }
+            body { display: flex; height: 100vh; font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 14px; color: #1f2328; background: #ffffff; }
+            aside { width: 220px; padding: 16px 12px; background: #f4f4f5; display: flex; flex-direction: column; gap: 6px; }
+            aside .new { padding: 10px 12px; border-radius: 10px; background: #ffffff; border: 1px solid #e4e4e7; font-weight: 600; margin-bottom: 10px; }
+            aside .conv { padding: 8px 12px; border-radius: 8px; color: #52525b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            aside .conv.active { background: #e4e4e7; color: #18181b; }
+            main { flex: 1; display: flex; flex-direction: column; }
+            .thread { flex: 1; padding: 32px 15%; display: flex; flex-direction: column; gap: 18px; overflow: hidden; }
+            .msg { max-width: 80%; padding: 12px 16px; border-radius: 16px; line-height: 1.5; }
+            .user { align-self: flex-end; background: #f4f4f5; }
+            .bot { align-self: flex-start; }
+            .bot .avatar { display: inline-block; width: 22px; height: 22px; border-radius: 999px; background: #6366f1; vertical-align: -6px; margin-right: 8px; }
+            .composer { margin: 0 15% 24px; padding: 12px 16px; border: 1px solid #d4d4d8; border-radius: 20px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06); }
+            .composer textarea { width: 100%; border: none; outline: none; resize: none; font: inherit; height: 44px; }
+        </style>
+    </head>
+    <body>
+        <aside>
+            <div class="new">+ New chat</div>
+            <div class="conv active">Q3 outreach campaign</div>
+            <div class="conv">Refactor billing service</div>
+            <div class="conv">Onboarding email ideas</div>
+            <div class="conv">Trip to Lisbon</div>
+        </aside>
+        <main>
+            <div class="thread">
+                <div class="msg user">Can you help me reach out to new leads this week?</div>
+                <div class="msg bot"><span class="avatar"></span>Of course! Tell me who you want to contact and what you offer, and I will draft the emails.</div>
+            </div>
+            <div class="composer"><textarea id="composer" placeholder="Message the assistant…"></textarea></div>
+        </main>
+
+        <script src="preview-stub.js"></script>
+        <script src="../../locales.js"></script>
+        <script src="../../lib/text.js"></script>
+        <script src="../../content.js"></script>
+        <script>
+            (async () => {
+                const scene = new URLSearchParams(location.search).get('scene') || 'list';
+                document.getElementById('composer').focus();
+                const { wait, prompts, typeInto } = PPPreview;
+
+                if (scene === 'detail') {
+                    await PPPalette.open({ prompt: prompts[0] });
+                    await wait(300);
+                    const shadow = document.querySelector('promptpocket-root').shadowRoot;
+                    const values = { name: 'Sarah', role: 'Head of Growth', company: 'Fernway', offer: 'a two-week onboarding audit', my_name: 'Alex' };
+                    shadow.querySelectorAll('input[data-variable]').forEach((input) => (input.value = values[input.dataset.variable] || ''));
+                    shadow.querySelector('input[data-variable="name"]')?.focus();
+                    shadow.querySelector('.detail').scrollTop = 0;
+                } else {
+                    await PPPalette.open();
+                    await wait(300);
+                    if (scene === 'search') {
+                        const shadow = document.querySelector('promptpocket-root').shadowRoot;
+                        typeInto(shadow.querySelector('.search input'), 'email');
+                        await wait(400);
+                    }
+                }
+                document.body.classList.add('ready');
+            })();
+        </script>
+    </body>
+</html>
