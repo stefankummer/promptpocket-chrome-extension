@@ -169,16 +169,32 @@ class PopupApp {
         document.querySelectorAll('[data-i18n-title]').forEach((el) => (el.title = this.t(el.dataset.i18nTitle)));
         document.querySelectorAll('[data-i18n-aria]').forEach((el) => el.setAttribute('aria-label', this.t(el.dataset.i18nAria)));
 
-        $('apiKeyLink').href = PPApi.siteUrl(this.lang, '/settings/api-key');
         $('registerLink').href = PPApi.siteUrl(this.lang, '/register');
         $('privacyPolicyLink').href = PPApi.siteUrl(this.lang, '/privacy');
 
+        this.renderShortcuts();
+    }
+
+    /**
+     * Chrome only assigns the suggested keys on a fresh install, and skips any
+     * key already taken by another extension: say so instead of a bare "Not set".
+     */
+    renderShortcuts() {
         const paletteKey = this.shortcuts.palette || this.t('notSet');
         const quickKey = this.shortcuts.quickSave || this.t('notSet');
         $('paletteTip').innerHTML = this.htmlWithKbd('paletteTipText', 'shortcut', paletteKey);
         $('quickSaveTip').innerHTML = this.htmlWithKbd('quickSaveTip', 'shortcut', quickKey);
         $('shortcutPalette').textContent = paletteKey;
         $('shortcutQuickSave').textContent = quickKey;
+        $('shortcutPalette').classList.toggle('unset', !this.shortcuts.palette);
+        $('shortcutQuickSave').classList.toggle('unset', !this.shortcuts.quickSave);
+        $('shortcutsHint').classList.toggle('hidden', !!(this.shortcuts.palette && this.shortcuts.quickSave));
+    }
+
+    /** Shortcuts may have been changed in chrome://extensions/shortcuts meanwhile. */
+    async refreshShortcuts() {
+        await this.loadShortcuts();
+        this.renderShortcuts();
     }
 
     /** Translated text where one placeholder becomes a <kbd>. */
@@ -835,6 +851,7 @@ class PopupApp {
     // ---------- Settings ----------
 
     openSettings() {
+        this.refreshShortcuts();
         $('languageSelect').value = this.lang;
         $('themeSelect').value = this.settings.theme || 'system';
         $('defaultStatus').value = this.settings.defaultStatus;
@@ -854,6 +871,19 @@ class PopupApp {
 
     leaveSettings() {
         this.showView(this.apiKey ? 'mainView' : 'loginView');
+    }
+
+    async updateSettings() {
+        this.settings.openMode = $('openModeSelect').value === 'panel' ? 'panel' : 'popup';
+        this.settings.language = $('languageSelect').value;
+        this.settings.theme = $('themeSelect').value;
+        this.settings.defaultStatus = $('defaultStatus').value;
+        this.settings.autoGetSelection = $('autoGetSelection').checked;
+        await this.saveSettings();
+        this.applyTheme();
+        this.applyLanguage();
+        if (this.folders) this.renderFolderOptions($('promptFolder').value);
+        this.toast(this.t('settingsSaved'));
     }
 
     // ---------- UI helpers ----------
@@ -881,8 +911,6 @@ class PopupApp {
 
         // Login
         $('signInBtn').addEventListener('click', () => this.signIn());
-        $('connectBtn').addEventListener('click', () => this.connect());
-        $('apiKeyInput').addEventListener('keydown', (e) => e.key === 'Enter' && this.connect());
 
         // Header
         $('settingsBtn').addEventListener('click', () => this.openSettings());
@@ -936,31 +964,25 @@ class PopupApp {
         // Settings
         $('settingsBack').addEventListener('click', () => this.leaveSettings());
         $('shortcutsBtn').addEventListener('click', () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts' }));
-        $('saveSettingsBtn').addEventListener('click', async () => {
+        // Settings are saved as soon as they change.
+        ['languageSelect', 'themeSelect', 'defaultStatus', 'autoGetSelection'].forEach((id) =>
+            $(id).addEventListener('change', () => this.updateSettings()),
+        );
+        $('openModeSelect').addEventListener('change', () => {
             const openMode = $('openModeSelect').value === 'panel' ? 'panel' : 'popup';
-            const switchToPanel = openMode === 'panel' && this.settings.openMode !== 'panel' && !this.isPanel;
-            // Must run inside the click (user gesture), before any await.
+            const switchToPanel = openMode === 'panel' && !this.isPanel;
+            // Must run inside the user gesture, before any await.
             if (switchToPanel && this.windowId) chrome.sidePanel.open({ windowId: this.windowId }).catch(() => {});
-
-            this.settings.openMode = openMode;
-            this.settings.language = $('languageSelect').value;
-            this.settings.theme = $('themeSelect').value;
-            this.settings.defaultStatus = $('defaultStatus').value;
-            this.settings.autoGetSelection = $('autoGetSelection').checked;
-            await this.saveSettings();
-            this.applyTheme();
-            this.applyLanguage();
-            if (this.folders) this.renderFolderOptions($('promptFolder').value);
-            this.toast(this.t('settingsSaved'));
-            this.leaveSettings();
-            if (switchToPanel) window.close();
+            this.updateSettings().then(() => switchToPanel && window.close());
+        });
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') this.refreshShortcuts();
         });
         $('logoutBtn').addEventListener('click', async () => {
             await chrome.storage.local.remove(['apiKey']);
             this.apiKey = null;
             this.user = null;
             this.resetCaches();
-            $('apiKeyInput').value = '';
             this.showView('loginView');
             this.toast(this.t('loggedOut'));
         });
@@ -974,7 +996,6 @@ class PopupApp {
             this.resetCaches();
             this.applyTheme();
             this.applyLanguage();
-            $('apiKeyInput').value = '';
             this.showView('loginView');
             this.toast(this.t('dataCleaned'));
         });
@@ -992,26 +1013,6 @@ class PopupApp {
             // The popup is closing: the background brings it back once connected.
         } finally {
             button.disabled = false;
-        }
-    }
-
-    async connect() {
-        const key = $('apiKeyInput').value.trim();
-        if (!key) {
-            this.toast(this.t('enterApiKey'), 'error');
-            return;
-        }
-        this.showLoading();
-        try {
-            await PPApi.user(key);
-            this.apiKey = key;
-            await chrome.storage.local.set({ apiKey: key });
-            this.hideLoading();
-            await this.enterMain();
-            this.toast(this.t('connectedSuccess'));
-        } catch (error) {
-            this.hideLoading();
-            this.toast(error.status === 401 ? this.t('invalidApiKey') : error.message || this.t('invalidApiKey'), 'error');
         }
     }
 }

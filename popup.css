@@ -1032,22 +1032,6 @@ textarea[aria-invalid='true'] {
     text-align: center;
 }
 
-.login-key summary {
-    text-align: center;
-    margin-bottom: 0;
-}
-
-.login-key[open] > :not(summary) {
-    margin-top: 10px;
-}
-
-.login-key .btn-text {
-    display: flex;
-    width: fit-content;
-    margin-left: auto;
-    margin-right: auto;
-}
-
 /* ---------- Settings ---------- */
 
 .settings-header {
@@ -1138,6 +1122,12 @@ textarea[aria-invalid='true'] {
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+}
+
+.shortcut-row kbd.unset {
+    border-style: dashed;
+    font-weight: 600;
+    opacity: 0.6;
 }
 
 .card .btn-text {

@@ -74,18 +74,6 @@
                         <span data-i18n="noAccount">No account yet?</span>
                         <a id="registerLink" href="https://promptpocket.app/en/register" target="_blank" rel="noopener" data-i18n="createAccount">Create one for free</a>
                     </p>
-                    <details class="disclosure login-key">
-                        <summary data-i18n="useApiKey">Use an API key instead</summary>
-                        <label class="field">
-                            <span class="field-label" data-i18n="apiKey">API key</span>
-                            <input type="password" id="apiKeyInput" autocomplete="off" spellcheck="false" data-i18n-placeholder="apiKeyPlaceholder" />
-                        </label>
-                        <button id="connectBtn" type="button" class="btn btn-tonal btn-block" data-i18n="connect">Connect</button>
-                        <a id="apiKeyLink" class="btn btn-text btn-sm" href="https://promptpocket.app/en/settings/api-key" target="_blank" rel="noopener">
-                            <svg class="icon"><use href="#i-key" /></svg>
-                            <span data-i18n="getApiKey">Get my API key</span>
-                        </a>
-                    </details>
                 </div>
             </main>
 
@@ -356,10 +344,9 @@
                         <p class="card-title"><svg class="icon"><use href="#i-keyboard" /></svg><span data-i18n="shortcuts">Keyboard shortcuts</span></p>
                         <div class="shortcut-row"><span data-i18n="shortcutPalette">Open the palette</span><kbd id="shortcutPalette">Alt+Shift+P</kbd></div>
                         <div class="shortcut-row"><span data-i18n="shortcutQuickSave">Quick save the selection</span><kbd id="shortcutQuickSave">Alt+Shift+S</kbd></div>
+                        <p id="shortcutsHint" class="field-hint hidden" data-i18n="shortcutsNotSetHint"></p>
                         <button id="shortcutsBtn" type="button" class="btn btn-text btn-sm" data-i18n="changeShortcuts">Change</button>
                     </div>
-
-                    <button id="saveSettingsBtn" type="button" class="btn btn-filled btn-block" data-i18n="saveSettings">Save settings</button>
 
                     <div class="card card-danger">
                         <p class="card-title" data-i18n="dangerZone">Danger zone</p>
