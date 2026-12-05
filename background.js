@@ -23,16 +23,38 @@ async function t(key, params) {
 
 // ---------- Context menus ----------
 
-async function createMenus() {
+// Calls are chained: two overlapping rebuilds (install + startup, quick
+// reloads) would otherwise both create the same IDs ("duplicate id" errors).
+let menuQueue = Promise.resolve();
+
+function createMenus() {
+    menuQueue = menuQueue.then(buildMenus, buildMenus);
+    return menuQueue;
+}
+
+async function buildMenus() {
     await chrome.contextMenus.removeAll();
     const enabled = !!(await PPApi.getApiKey());
+    const items = [
+        { id: MENU.insert, title: chrome.i18n.getMessage('contextMenuInsert'), contexts: ['editable'] },
+        { id: MENU.save, title: chrome.i18n.getMessage('contextMenuSave'), contexts: ['selection'] },
+        { id: MENU.quickSave, title: chrome.i18n.getMessage('contextMenuQuickSave'), contexts: ['selection'] },
+    ];
+    await Promise.all(items.map((item) => upsertMenu({ ...item, enabled })));
+}
 
-    chrome.contextMenus.create({ id: MENU.insert, title: chrome.i18n.getMessage('contextMenuInsert'), contexts: ['editable'], enabled });
-    chrome.contextMenus.create({ id: MENU.save, title: chrome.i18n.getMessage('contextMenuSave'), contexts: ['selection'], enabled });
-    chrome.contextMenus.create({ id: MENU.quickSave, title: chrome.i18n.getMessage('contextMenuQuickSave'), contexts: ['selection'], enabled });
+/** Creates a menu item, or updates it when it already exists. */
+function upsertMenu({ id, ...props }) {
+    return new Promise((resolve) => {
+        chrome.contextMenus.create({ id, ...props }, () => {
+            if (!chrome.runtime.lastError) return resolve();
+            chrome.contextMenus.update(id, props, () => resolve(void chrome.runtime.lastError));
+        });
+    });
 }
 
 async function updateMenus() {
+    await menuQueue;
     const enabled = !!(await PPApi.getApiKey());
     Object.values(MENU).forEach((id) => chrome.contextMenus.update(id, { enabled }, () => void chrome.runtime.lastError));
 }
