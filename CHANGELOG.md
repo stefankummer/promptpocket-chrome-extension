@@ -2,7 +2,7 @@
 
 ## 1.1.2 (2026-11-30)
 
-- Sign in with your PromptPocket account (email, GitHub, Google, 2FA) instead of pasting an API key; the API key remains available as a fallback
+- Sign in with your PromptPocket account (email, GitHub, Google, 2FA) instead of pasting an API key (manual API key sign-in removed)
 - New in-page palette (`Alt+Shift+P` or right-click a text field): search prompts and snippets, fill variables, insert into the page
 - Side panel mode, and a setting to choose what the toolbar icon opens (popup or side panel)
 - Opens on "Add"; favorites and recently used prompts top the Prompts tab
@@ -11,6 +11,9 @@
 - Prompt form aligned with the site: language field added, AI tools removed
 - New design matching promptpocket.app (Material 3 teal and coral, Plus Jakarta Sans, new P-spark icon)
 - Removed the AES-256 badge and the API endpoint setting
+- Settings are saved as soon as they change (no Save button)
+- Shortcuts Chrome could not assign are flagged, with a hint to pick them; the list refreshes after changing them
+- Fixed "Cannot create item with duplicate id" errors for the context menus
 - Chrome 116 or later required
 
 ## 1.1.1 (2026-03-09)

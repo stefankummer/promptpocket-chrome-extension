@@ -32,9 +32,7 @@ Your prompts, snippets and skills in one pocket — and one shortcut away from a
 2. Log in to promptpocket.app if needed (email, GitHub, Google, 2FA) and click **Allow**.
 3. Open any page with a text field and press `Alt+Shift+P`.
 
-Prefer an API key? Open *Use an API key instead* on the sign-in screen (promptpocket.app → Settings → API key).
-
-Shortcuts can be changed in `chrome://extensions/shortcuts` (link in the extension settings).
+Shortcuts can be changed in `chrome://extensions/shortcuts` (link in the extension settings). Chrome only assigns the suggested keys on a fresh install and skips keys already used by another extension: the settings flag a missing shortcut.
 
 ## Permissions
 
